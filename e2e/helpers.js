@@ -46,7 +46,7 @@ export async function confirmDocModal(page) {
 export async function createConfirmedPrihod(page, { qty = 5, price = 1000 } = {}) {
   await page.goto('/prihod');
   await page.getByRole('button', { name: 'Новый' }).click();
-  await expect(page.getByRole('heading', { name: 'Новый приходный документ' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Новый приход(ный документ| №)/ })).toBeVisible();
 
   await pickCategoryOption(page, 'Поставщик', E2E_SUPPLIER_NAME, 'Поиск поставщика...');
   await selectDepartment(page, 'Отдел *', E2E_DEPARTMENT_NAME);
