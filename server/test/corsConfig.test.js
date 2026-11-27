@@ -16,7 +16,7 @@ function checkOrigin(env, origin) {
 
 test('production monolith allows same-host origin when CORS_ORIGIN unset', async () => {
   const allowed = await checkOrigin(
-    { NODE_ENV: 'production', CORS_ORIGIN: '', RAILWAY_PUBLIC_DOMAIN: 'app.example.com' },
+    { NODE_ENV: 'production', CORS_ORIGIN: '', APP_PUBLIC_URL: 'https://app.example.com' },
     'https://app.example.com',
   );
   assert.equal(allowed, true);

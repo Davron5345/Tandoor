@@ -4,7 +4,7 @@
 >
 > **При любом изменении кода обязательно обнови соответствующий раздел этого файла** (см. правило `.cursor/rules/update-agent-docs.mdc`).
 
-**Последнее обновление документации:** 2026-11-27 (обновление зависимостей по npm audit)
+**Последнее обновление документации:** 2026-11-27 (убраны все привязки к Railway)
 
 ---
 
@@ -34,7 +34,7 @@
 | Frontend | React 18, Vite, React Router 7, plain CSS (без UI-фреймворка) |
 | Mobile | Capacitor 7 (Android), PWA service worker, TypeScript для `capacitor.config.ts` |
 | Тесты | Node test runner (`server/test/`), Playwright E2E (`e2e/`), ESLint; `npm run test:pg` — PGlite |
-| Хранение | Postgres (Railway) или `data/warehouse.db`; `data/backups/` (SQLite); `data/uploads/` (volume) |
+| Хранение | Postgres (Coolify) или `data/warehouse.db`; `data/backups/` (SQLite); `data/uploads/` (volume) |
 
 **Продакшен:** один процесс Express отдаёт API + статику `client/dist` на одном порту.
 
@@ -159,7 +159,7 @@ npm run db:repair-transfers [-- --apply] # Старые межфилиальны
 - **Движок (откат/dev без URL):** sql.js (SQLite в памяти, периодически сбрасывается на диск)
 - **Файл SQLite:** `data/warehouse.db` (путь через `DATA_DIR` env) — uploads и rollback
 - **Схема Postgres:** `server/pgSchema.js` (финальный эквивалент post-migration SQLite)
-- **Bootstrap Postgres:** новые колонки — `ALTER … ADD COLUMN IF NOT EXISTS` в `pgWorker.mjs` **до** индексов по ним. Не класть `CREATE INDEX` на новую колонку в `PG_CREATE_TABLES`: на существующей таблице `CREATE TABLE IF NOT EXISTS` колонку не добавит, индекс упадёт и Railway healthcheck (`/api/health`) не станет ready
+- **Bootstrap Postgres:** новые колонки — `ALTER … ADD COLUMN IF NOT EXISTS` в `pgWorker.mjs` **до** индексов по ним. Не класть `CREATE INDEX` на новую колонку в `PG_CREATE_TABLES`: на существующей таблице `CREATE TABLE IF NOT EXISTS` колонку не добавит, индекс упадёт и healthcheck Coolify (`/api/health`) не станет ready
 - **Диалект:** `server/sqlTranslate.js` (`?`→`$n`, `datetime('now')`, `INSERT OR REPLACE/IGNORE`, `IFNULL`, `IS ?`+null, `strftime`, `COLLATE NOCASE`)
 - **Миграции SQLite:** встроены в `server/db.js`, отслеживаются ключами в таблице `settings`
 - **Импорт:** `npm run db:migrate-pg` → `server/scripts/migrate-sqlite-to-postgres.mjs` (`MIGRATE_TRUNCATE=true`; bulk load с `session_replication_role=replica`; orphan SQLite-строки лучше вычистить в локальной копии перед импортом; `settings` в PG может быть `[OK~]` из‑за ключей схемы)
@@ -440,7 +440,7 @@ Frontend зеркало: `client/src/permissions.js`.
 
 ### 9.12 Face ID и зарплата на кассе
 
-- Внешний сервис: `https://faceid.up.railway.app` (Swagger `/docs`). Авторизация к Face ID: заголовок `X-Device-Key`.
+- Внешний сервис Face ID (Swagger `/docs`): адрес **задаётся в настройках филиала** (`base_url`), значения по умолчанию нет. Старый `faceid.up.railway.app` удалён — сохранённый адрес `*.railway.app` считается пустым (`normalizeFaceIdBaseUrl`), синк без адреса → ошибка «Укажите адрес сервиса Face ID». Авторизация к Face ID: заголовок `X-Device-Key`.
 - Настройки филиала в `settings.faceid_config_{branchId}`: `enabled`, `base_url`, `device_key`, `webhook_secret`. UI: Касса → Зарплата → «Face ID» (admin).
 - Синхронизация: `POST /api/faceid/sync/employees` → `GET /api/integration/employees`; `POST /api/faceid/sync/attendance` → `GET /api/integration/attendance`.
 - Входящие отметки (push): публичный `POST /api/integrations/faceid/events?branch_id=` с `X-Device-Key` или `X-Webhook-Secret`; тело — одно событие или `{ events: [...] }` (`type` in/out/auto, `employeeId`/`tabNo`/`fullName`, `timestamp`). CSRF для `/api/integrations/*` отключён.
@@ -606,7 +606,7 @@ GET  /api/auth/roles
 ### Remote UI (главный принцип)
 
 - `capacitor.config.ts` + env `CAPACITOR_SERVER_URL` при сборке CI → APK грузит UI с прод-сервера
-- **Обычные изменения интерфейса** деплоятся на Railway — **переустановка APK не нужна**
+- **Обычные изменения интерфейса** деплоятся на Coolify (`https://tandoor.budavron.uz`) — **переустановка APK не нужна**. APK, собранные до 2026-11-27, указывают на выключенный Railway — нужна новая сборка
 - **Новый APK нужен** только при: новых native-плагинах, Android-разрешениях, смене `versionCode`
 
 ### Native-плагины (Android)
@@ -635,7 +635,7 @@ GET  /api/auth/roles
 
 **Настройка FCM (один раз):**
 1. Firebase Console → Android app `com.tandoor.snab` → `google-services.json` → `android/app/`
-2. Railway: `FCM_SERVICE_ACCOUNT_JSON` (Project settings → Service accounts → Generate new private key; JSON целиком или base64)
+2. Coolify (env приложения): `FCM_SERVICE_ACCOUNT_JSON` (Project settings → Service accounts → Generate new private key; JSON целиком или base64)
 3. GitHub Secret: `GOOGLE_SERVICES_JSON` (содержимое файла) для CI сборки APK
 
 ### Обновление APK в приложении
@@ -668,7 +668,7 @@ GET  /api/auth/roles
 |-----------|-----------|
 | `PORT` | Порт сервера (default 3001) |
 | `NODE_ENV` | `production` отключает demo seed |
-| `DATA_DIR` | Путь к uploads и (при SQLite) `warehouse.db` (обязательно на Railway/Docker) |
+| `DATA_DIR` | Путь к uploads и (при SQLite) `warehouse.db` (обязательно на Coolify/Docker) |
 | `DATABASE_URL` | Postgres connection string → включает Postgres-режим; без неё — sql.js |
 | `DB_ENGINE` | `sqlite` форсирует sql.js; `pglite` — in-process Postgres для тестов |
 | `DISABLE_DEMO_SEED` | Не заполнять демо-данные (на проде с Postgres обязательно `true`) |
@@ -755,7 +755,8 @@ E2E: seed (`e2e/seed.mjs`, пересоздаёт `e2e/.data`) запускае�
 ## 17. Деплой
 
 - **Coolify (основной, budavron):** проект `tandoor` (`yeudig9erfaexf3qcwos0fk8`), app `tandoor-app` (`kkkfxb8t2hlzk1f9t4d2wjct`), Postgres 18 `tandoor-db`, volume `/data`, домен `https://tandoor.budavron.uz`. Сборка — `Dockerfile` (Node 20, `curl` для healthcheck). Env: `DATABASE_URL`, `DATA_DIR=/data`, `DISABLE_DEMO_SEED=true`, VAPID, `APP_PUBLIC_URL`, `COOKIE_SECURE`, `TELEGRAM_ENABLED=true` — **только runtime**. После `git push` на `main` — автодеплой. Cutover с Railway: 2026-10-21 (дамп 799 док. / 12220 строк; ИИ-касса 13 операций сохранена).
-- **Railway:** выключен (Postgres Offline, app 404). Не включать обратно — бот и данные только на Coolify.
+- **Railway:** выключен (Postgres Offline, app 404). Не включать обратно — бот и данные только на Coolify. В коде привязок к Railway нет (2026-11-27): `railway.toml` удалён, `RAILWAY_*` env не читаются, APK/CI/скрипты сборки смотрят на `https://tandoor.budavron.uz`, Face ID без адреса по умолчанию. ID сборки — `SOURCE_COMMIT` (Coolify) → `GITHUB_SHA` → время.
+- **Бэкапы Postgres:** расписание Coolify (tandoor 01:55, хранить 14 шт./30 дней). Встроенные бэкапы приложения (`dbBackup.js`) — только для SQLite.
 - Volume `/data` обязателен (uploads). Без него файлы приходов/фото теряются при редеплое.
 - `npm run build && npm start` (локально / Dockerfile)
 - OpenAPI docs: `/api/docs`
@@ -766,6 +767,7 @@ E2E: seed (`e2e/seed.mjs`, пересоздаёт `e2e/.data`) запускае�
 
 | Дата | Что изменено |
 |------|-------------|
+| 2026-11-27 | Отвязка от Railway: APK/CI/`build-android.*`/`nativeApp.js` → `tandoor.budavron.uz`; удалён `railway.toml`; не читаются `RAILWAY_*`; Face ID без адреса по умолчанию (старый railway-адрес = пусто); E2E-заголовок прихода «Новый приход №N» |
 | 2026-11-27 | npm audit: multer 2.5, express 4.22.3 (qs/body-parser/proxy-addr), @capacitor/* 7.6.11 (нужен новый APK), react-router-dom 7.18.7, vite 6.4.6 + `audit fix` транзитивных. Остались: `xlsx` (нет фикса в npm — ставить с CDN SheetJS) и цепочка `request` у `node-telegram-bot-api` 0.66 (фикс только в 2.x) |
 | 2026-11-09 | НС: выбран контрагент без суммы → 0 (долга нет); пустые строки без контрагента не сохраняются |
 | 2026-11-09 | НС: карандаш/глаз/`?open=` открывают то же окно, что «Создать» (поиск, долг на сегодня) |

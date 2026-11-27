@@ -13,7 +13,7 @@ on:
       - '.github/workflows/android-apk.yml'
 
 env:
-  VITE_API_URL: https://tandoor-production.up.railway.app
+  VITE_API_URL: https://tandoor.budavron.uz
   APK_NAME: snabzenie.apk
 
 permissions:

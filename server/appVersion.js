@@ -15,7 +15,7 @@ export function getAppVersion() {
     }
   }
 
-  const fallback = process.env.RAILWAY_GIT_COMMIT_SHA
+  const fallback = process.env.SOURCE_COMMIT
     || process.env.GITHUB_SHA
     || process.env.APP_BUILD_ID
     || 'dev';

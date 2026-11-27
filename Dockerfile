@@ -1,4 +1,4 @@
-# Production image for Coolify (same flow as Railway nixpacks)
+# Production image for Coolify
 FROM node:20-bookworm-slim AS builder
 WORKDIR /app
 RUN apt-get update -y && apt-get install -y --no-install-recommends ca-certificates \
@@ -7,6 +7,8 @@ COPY package.json package-lock.json ./
 COPY client/package.json client/package-lock.json ./client/
 RUN npm ci && npm ci --prefix client --include=dev
 COPY . .
+# Coolify передаёт SOURCE_COMMIT (если включено) — это ID сборки в /api/app-version
+ARG SOURCE_COMMIT
 RUN npm run build
 
 FROM node:20-bookworm-slim AS runner

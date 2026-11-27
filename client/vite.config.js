@@ -7,7 +7,7 @@ import { fileURLToPath } from 'url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 function appVersionPlugin() {
-  const buildId = process.env.RAILWAY_GIT_COMMIT_SHA
+  const buildId = process.env.SOURCE_COMMIT
     || process.env.GITHUB_SHA
     || String(Date.now());
 

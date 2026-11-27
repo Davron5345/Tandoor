@@ -51,7 +51,7 @@ export function getFaceIdConfig(branchId = DEFAULT_BRANCH_ID) {
   }
   return {
     enabled: !!parsed.enabled,
-    base_url: String(parsed.base_url || 'https://faceid.up.railway.app').replace(/\/$/, ''),
+    base_url: normalizeFaceIdBaseUrl(parsed.base_url),
     device_key: String(parsed.device_key || ''),
     webhook_secret: String(parsed.webhook_secret || ''),
     last_sync_at: parsed.last_sync_at || null,
@@ -59,11 +59,18 @@ export function getFaceIdConfig(branchId = DEFAULT_BRANCH_ID) {
   };
 }
 
+/** Адрес сервиса Face ID без «/» в конце. Старый адрес на Railway (сервис удалён) считаем пустым. */
+export function normalizeFaceIdBaseUrl(value) {
+  const url = String(value || '').trim().replace(/\/+$/, '');
+  if (!url || /\.railway\.app(\/|$)/i.test(url)) return '';
+  return url;
+}
+
 export function saveFaceIdConfig(branchId, data = {}) {
   const prev = getFaceIdConfig(branchId);
   const next = {
     enabled: data.enabled !== undefined ? !!data.enabled : prev.enabled,
-    base_url: (data.base_url !== undefined ? String(data.base_url) : prev.base_url).replace(/\/$/, ''),
+    base_url: normalizeFaceIdBaseUrl(data.base_url !== undefined ? data.base_url : prev.base_url),
     device_key: data.device_key !== undefined ? String(data.device_key || '') : prev.device_key,
     webhook_secret: data.webhook_secret !== undefined
       ? String(data.webhook_secret || '')
@@ -71,7 +78,6 @@ export function saveFaceIdConfig(branchId, data = {}) {
     last_sync_at: prev.last_sync_at,
     last_attendance_sync_at: prev.last_attendance_sync_at,
   };
-  if (!next.base_url) next.base_url = 'https://faceid.up.railway.app';
   setSetting(SETTINGS_KEY(branchId), JSON.stringify(next));
   return getFaceIdConfig(branchId);
 }
@@ -83,6 +89,7 @@ function touchConfig(branchId, patch) {
 
 async function faceIdFetch(branchId, path, options = {}) {
   const cfg = getFaceIdConfig(branchId);
+  if (!cfg.base_url) throw new Error('Укажите адрес сервиса Face ID в настройках');
   if (!cfg.device_key) throw new Error('Укажите X-Device-Key Face ID в настройках');
   const url = `${cfg.base_url}${path.startsWith('/') ? path : `/${path}`}`;
   const res = await fetch(url, {

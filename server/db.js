@@ -397,8 +397,7 @@ export async function initDb() {
   seedIfEmpty();
   saveDb();
 
-  const skipStartupBackup = process.env.SKIP_STARTUP_BACKUP === 'true'
-    || process.env.RAILWAY_ENVIRONMENT;
+  const skipStartupBackup = process.env.SKIP_STARTUP_BACKUP === 'true';
   if (!skipStartupBackup && existsSync(dbPath) && statSync(dbPath).size > 0) {
     backupDatabaseFile('startup');
   }

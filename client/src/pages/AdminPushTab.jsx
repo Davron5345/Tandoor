@@ -202,7 +202,7 @@ export default function AdminPushTab() {
           {!pushReady && (
             <div className="admin-push-alert" role="alert">
               Push-уведомления не настроены на сервере. Задайте <code>VAPID_PUBLIC_KEY</code> и{' '}
-              <code>VAPID_PRIVATE_KEY</code> в Railway и перезапустите сервис.
+              <code>VAPID_PRIVATE_KEY</code> в переменных окружения приложения (Coolify) и перезапустите сервис.
             </div>
           )}
 

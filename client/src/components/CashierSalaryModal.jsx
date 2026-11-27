@@ -43,7 +43,7 @@ export default function CashierSalaryModal({
   const [settings, setSettings] = useState(null);
   const [settingsForm, setSettingsForm] = useState({
     enabled: false,
-    base_url: 'https://faceid.up.railway.app',
+    base_url: '',
     device_key: '',
     webhook_secret: '',
   });
@@ -155,7 +155,7 @@ export default function CashierSalaryModal({
       setSettings(cfg);
       setSettingsForm({
         enabled: !!cfg.enabled,
-        base_url: cfg.base_url || 'https://faceid.up.railway.app',
+        base_url: cfg.base_url || '',
         device_key: '',
         webhook_secret: '',
       });
@@ -394,6 +394,7 @@ export default function CashierSalaryModal({
             <span>URL Face ID</span>
             <input
               value={settingsForm.base_url}
+              placeholder="https://адрес-сервиса-face-id"
               onChange={(e) => setSettingsForm((p) => ({ ...p, base_url: e.target.value }))}
             />
           </label>

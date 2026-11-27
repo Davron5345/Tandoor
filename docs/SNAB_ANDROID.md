@@ -42,12 +42,12 @@ android/app/build/outputs/apk/debug/app-debug.apk
 
 APK по умолчанию подключается к:
 
-`https://tandoor-production.up.railway.app`
+`https://tandoor.budavron.uz`
 
 Для другого сервера соберите с переменной:
 
 ```bash
-set VITE_API_URL=https://ваш-домен.railway.app
+set VITE_API_URL=https://tandoor.budavron.uz
 npm run android:apk
 ```
 

@@ -28,7 +28,7 @@ test('payroll accrue and partial pay accumulates debt', async () => {
   const { setSetting } = await import('../services/telegram.js');
   setSetting('faceid_config_main', JSON.stringify({
     enabled: true,
-    base_url: 'https://faceid.up.railway.app',
+    base_url: 'https://faceid.example.test',
     device_key: 'test-key',
     webhook_secret: 'wh-secret',
   }));
@@ -108,4 +108,14 @@ test('payroll accrue and partial pay accumulates debt', async () => {
   const rotated = payroll.rotatePayrollViewToken(cook.id, 'main');
   assert.notEqual(rotated.view_path, cook.view_path);
   assert.throws(() => payroll.getPayrollCabinetByToken(token), /недействительна/);
+});
+
+test('face id base url: old Railway address is treated as unset', async () => {
+  const { setSetting } = await import('../services/telegram.js');
+  const payroll = await import('../services/faceidPayroll.js');
+  setSetting('faceid_config_main', JSON.stringify({ enabled: true, base_url: 'https://faceid.up.railway.app/', device_key: 'k' }));
+  assert.equal(payroll.getFaceIdConfig('main').base_url, '');
+  const saved = payroll.saveFaceIdConfig('main', { base_url: 'https://faceid.example.test/' });
+  assert.equal(saved.base_url, 'https://faceid.example.test');
+  assert.equal(payroll.saveFaceIdConfig('main', { base_url: '' }).base_url, '');
 });

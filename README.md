@@ -75,7 +75,7 @@ environment:
 
 ## База данных
 
-**Продакшен (рекомендуется):** PostgreSQL через `DATABASE_URL` (Railway Postgres).  
+**Продакшен (рекомендуется):** PostgreSQL через `DATABASE_URL` (Postgres в Coolify, см. AGENTS.md § 17).  
 **Локально / откат:** SQLite-файл `data/warehouse.db` (sql.js), если `DATABASE_URL` не задан.
 
 Uploads всегда на файловой системе: `DATA_DIR/uploads` (volume).

@@ -39,7 +39,7 @@ Write-Host "JAVA_HOME=$env:JAVA_HOME"
 Write-Host "ANDROID_HOME=$env:ANDROID_HOME"
 
 if (-not $env:VITE_API_URL) {
-  $env:VITE_API_URL = 'https://tandoor-production.up.railway.app'
+  $env:VITE_API_URL = 'https://tandoor.budavron.uz'
 }
 
 npm run setup

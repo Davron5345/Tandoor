@@ -4,7 +4,7 @@ const TOKEN_KEY = 'warehouse_native_token';
 const BG_LOCATION_KEY = 'warehouse_bg_location_enabled';
 const BRANCH_KEY = 'warehouse-branch-id';
 
-const DEFAULT_API = 'https://tandoor-production.up.railway.app';
+const DEFAULT_API = 'https://tandoor.budavron.uz';
 
 export function isNativeApp() {
   return Capacitor.isNativePlatform();

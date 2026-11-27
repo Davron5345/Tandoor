@@ -1,5 +1,7 @@
 # Postgres cutover (SQLite → Railway Postgres)
 
+> **Исторический документ.** Описывает переход 2026-07 на Railway. С 2026-10-21 прод работает на Coolify (`tandoor.budavron.uz`, Postgres `tandoor-db`), Railway выключен и не используется. Актуальное — `AGENTS.md` § 17.
+
 ## Цель
 
 Перевести Tandoor с `sql.js` / `data/warehouse.db` на Railway PostgreSQL **без потери данных**.

@@ -11,7 +11,7 @@ function isLocalDevOrigin(origin) {
 
 function getDeploymentOrigins() {
   const origins = [...parseAllowedOrigins()];
-  const domain = process.env.RAILWAY_PUBLIC_DOMAIN || process.env.APP_DOMAIN;
+  const domain = process.env.APP_DOMAIN;
   if (domain) {
     const host = domain.replace(/^https?:\/\//, '');
     origins.push(`https://${host}`, `http://${host}`);
@@ -33,10 +33,10 @@ export function createCorsOptions() {
 
       if (allowedOrigins.includes(origin)) return callback(null, true);
 
-      // Monolith: API and static are served from one domain (Railway, npm start).
+      // Monolith: API and static are served from one domain (Coolify, npm start).
       // In production we allow same-origin requests only — do NOT reflect arbitrary origins.
       if (isProd && parseAllowedOrigins().length === 0) {
-        const publicUrl = process.env.APP_PUBLIC_URL || process.env.RAILWAY_PUBLIC_DOMAIN;
+        const publicUrl = process.env.APP_PUBLIC_URL;
         if (publicUrl) {
           const host = publicUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
           if (origin === `https://${host}` || origin === `http://${host}`) {
