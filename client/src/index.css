@@ -20129,3 +20129,37 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   border-color: var(--primary);
   background: var(--primary-light, rgba(59, 130, 246, 0.08));
 }
+
+/* Долги поставщикам: разбивка по фирмам */
+.report-filters label.supplier-debt-by-firm-check { flex: none; }
+.report-filters .supplier-debt-by-firm-check input {
+  width: auto !important;
+  min-height: 0 !important;
+  flex: none;
+}
+.supplier-debt-has-firms { cursor: pointer; }
+.supplier-debt-has-firms:hover td { background: color-mix(in srgb, var(--primary) 5%, var(--surface)); }
+.supplier-debt-caret {
+  display: inline-block;
+  width: 16px;
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+}
+.supplier-debt-caret.is-open { transform: rotate(90deg); }
+.supplier-debt-firm-count {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.supplier-debt-firm-row td {
+  background: var(--bg);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.supplier-debt-firm-row td:first-child { padding-left: 34px; color: var(--text); }
+.supplier-debt-firm-row.is-no-firm .supplier-debt-firm-name { font-style: italic; }
+.supplier-debt-firm-inn {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}

@@ -90,7 +90,7 @@ export function renderSupplierDebtReportCanvas({
   const numColMin = 130;
   let nameColW = nameColMin;
   for (const row of rows) {
-    nameColW = Math.max(nameColW, measureText(mctx, row.name, bodyFont) + 24);
+    nameColW = Math.max(nameColW, measureText(mctx, row.isFirm ? `    ↳ ${row.name}` : row.name, bodyFont) + 24);
   }
   nameColW = Math.max(nameColW, measureText(mctx, 'Итого', '700 15px "Segoe UI", system-ui, sans-serif') + 24);
   nameColW = Math.min(nameColW, 360);
@@ -215,11 +215,20 @@ export function renderSupplierDebtReportCanvas({
     ctx.fillText('Нет данных за выбранный период', padding + tableW / 2, y + rowH / 2);
     y += rowH;
   } else {
-    rows.forEach((row, idx) => {
+    let stripe = 0;
+    rows.forEach((row) => {
+      if (row.isFirm) {
+        paintDataRow(
+          [`    ↳ ${row.name}`, row.opening_debt, row.prihod, row.payment, row.saldo_adjust || 0, row.closing_debt],
+          '#f3f4f6',
+        );
+        return;
+      }
       paintDataRow(
         [row.name, row.opening_debt, row.prihod, row.payment, row.saldo_adjust || 0, row.closing_debt],
-        idx % 2 === 0 ? '#ffffff' : '#fff8dc',
+        stripe % 2 === 0 ? '#ffffff' : '#fff8dc',
       );
+      stripe += 1;
     });
 
     // Totals (pink like example)

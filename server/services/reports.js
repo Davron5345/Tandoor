@@ -432,6 +432,148 @@ export function getLiableDebtsReport(branchId = DEFAULT_BRANCH_ID, includeZero =
   };
 }
 
+const MONEY_EPS = 0.005;
+
+function emptyDebtMovement() {
+  return { opening_debt: 0, prihod: 0, payment: 0, saldo_adjust: 0, closing_debt: 0 };
+}
+
+function hasDebtMovement(m) {
+  return ['opening_debt', 'prihod', 'payment', 'saldo_adjust', 'closing_debt']
+    .some((k) => Math.abs(m[k] || 0) > MONEY_EPS);
+}
+
+/**
+ * Разбивка строк «Долгов поставщикам» по фирмам (юрлицам) поставщика: `row.firms[]`.
+ * Фирма документа: `documents.firm_id` → фирма договора → (возврат) фирма исходного прихода.
+ * Фирма оплаты: `payments.firm_id` → фирма привязанного прихода → фирма договора оплаты.
+ * Всё, что к фирме не привязано (в т.ч. начальное сальдо), — строка «Без фирмы» = итог поставщика − сумма фирм,
+ * поэтому разбивка всегда сходится с итогом поставщика.
+ */
+function attachSupplierFirmBreakdown(branchId, dateFrom, dateTo, rows, includeUnlinkedPayments) {
+  if (!rows.length) return;
+  const ids = rows.map((r) => r.id);
+  const ph = ids.map(() => '?').join(',');
+  const unlinkedFlag = includeUnlinkedPayments ? 1 : 0;
+
+  const firms = queryAll(`
+    SELECT id, counterparty_id, name, inn FROM counterparty_firms
+    WHERE counterparty_id IN (${ph})
+    ORDER BY is_default DESC, name
+  `, ids);
+  const firmById = new Map(firms.map((f) => [f.id, f]));
+  const validFirm = (firmId, cpId) => {
+    const f = firmId ? firmById.get(firmId) : null;
+    return f && f.counterparty_id === cpId ? f.id : null;
+  };
+  const contractFirm = new Map(queryAll(`
+    SELECT id, firm_id FROM counterparty_contracts
+    WHERE counterparty_id IN (${ph}) AND firm_id IS NOT NULL
+  `, ids).map((c) => [c.id, c.firm_id]));
+
+  const docs = queryAll(`
+    SELECT id, counterparty_id, type, date, total_amount, firm_id, contract_id, source_document_id
+    FROM documents
+    WHERE branch_id = ? AND status = 'confirmed' AND type IN ('prihod', 'return_supplier')
+      AND counterparty_id IN (${ph}) AND date <= ?
+  `, [branchId, ...ids, dateTo]);
+  const docById = new Map(docs.map((d) => [d.id, d]));
+  const docFirmCache = new Map();
+  const docFirm = (doc, depth = 0) => {
+    if (!doc) return null;
+    if (docFirmCache.has(doc.id)) return docFirmCache.get(doc.id);
+    let firmId = validFirm(doc.firm_id, doc.counterparty_id)
+      || validFirm(contractFirm.get(doc.contract_id), doc.counterparty_id);
+    if (!firmId && doc.source_document_id && depth < 3) {
+      const src = docById.get(doc.source_document_id);
+      if (src && src.counterparty_id === doc.counterparty_id) firmId = docFirm(src, depth + 1);
+    }
+    docFirmCache.set(doc.id, firmId || null);
+    return firmId || null;
+  };
+
+  const payments = queryAll(`
+    SELECT p.type, p.date, p.amount, p.firm_id, p.contract_id, p.document_id,
+           p.counterparty_id, d.counterparty_id AS doc_counterparty_id
+    FROM payments p
+    LEFT JOIN documents d ON d.id = p.document_id
+    WHERE (p.branch_id = ? OR (p.branch_id IS NULL AND ? = ?))
+      AND p.date <= ?
+      AND (
+        (p.type = 'supplier_payment' AND (
+          (p.document_id IS NOT NULL AND d.id IS NOT NULL AND d.status = 'confirmed'
+            AND d.type = 'prihod' AND d.counterparty_id IN (${ph}))
+          OR (? = 1 AND p.document_id IS NULL AND p.counterparty_id IN (${ph}))
+        ))
+        OR (p.type = 'other_income' AND ? = 1 AND p.document_id IS NULL AND p.counterparty_id IN (${ph}))
+      )
+  `, [branchId, branchId, DEFAULT_BRANCH_ID, dateTo, ...ids, unlinkedFlag, ...ids, unlinkedFlag, ...ids]);
+
+  /** cpId → firmId → движение */
+  const acc = new Map();
+  const bucket = (cpId, firmId) => {
+    if (!acc.has(cpId)) acc.set(cpId, new Map());
+    const byFirm = acc.get(cpId);
+    if (!byFirm.has(firmId)) byFirm.set(firmId, emptyDebtMovement());
+    return byFirm.get(firmId);
+  };
+  // debt: + увеличивает долг; inPeriodKey — колонка периода; sign — знак в колонке периода
+  const add = (cpId, firmId, date, debt, periodKey, periodSign) => {
+    if (!firmId || !debt) return;
+    const m = bucket(cpId, firmId);
+    if (date < dateFrom) m.opening_debt += debt;
+    else m[periodKey] += periodSign * debt;
+  };
+
+  for (const doc of docs) {
+    const amount = Number(doc.total_amount) || 0;
+    const debt = doc.type === 'prihod' ? amount : -amount;
+    add(doc.counterparty_id, docFirm(doc), doc.date, debt, 'prihod', 1);
+  }
+  for (const p of payments) {
+    const cpId = p.document_id ? p.doc_counterparty_id : p.counterparty_id;
+    const firmId = validFirm(p.firm_id, cpId)
+      || (p.document_id ? docFirm(docById.get(p.document_id)) : null)
+      || validFirm(contractFirm.get(p.contract_id), cpId);
+    const amount = Number(p.amount) || 0;
+    // Оплата уменьшает долг (колонка «Оплата» +), возврат денег от поставщика увеличивает (колонка «Оплата» −)
+    const debt = p.type === 'supplier_payment' ? -amount : amount;
+    add(cpId, firmId, p.date, debt, 'payment', -1);
+  }
+
+  for (const row of rows) {
+    const byFirm = acc.get(row.id) || new Map();
+    const list = [];
+    const rest = {
+      opening_debt: row.opening_debt,
+      prihod: row.prihod,
+      payment: row.payment,
+      saldo_adjust: row.saldo_adjust || 0,
+    };
+    for (const f of firms) {
+      if (f.counterparty_id !== row.id || !byFirm.has(f.id)) continue;
+      const m = byFirm.get(f.id);
+      m.closing_debt = m.opening_debt + m.prihod - m.payment + m.saldo_adjust;
+      if (!hasDebtMovement(m)) continue;
+      list.push({ id: f.id, name: f.name, inn: f.inn || null, ...m });
+      rest.opening_debt -= m.opening_debt;
+      rest.prihod -= m.prihod;
+      rest.payment -= m.payment;
+      rest.saldo_adjust -= m.saldo_adjust;
+    }
+    if (!list.length) {
+      row.firms = [];
+      continue;
+    }
+    const noFirm = {
+      ...rest,
+      closing_debt: rest.opening_debt + rest.prihod - rest.payment + rest.saldo_adjust,
+    };
+    if (hasDebtMovement(noFirm)) list.push({ id: null, name: 'Без фирмы', inn: null, ...noFirm });
+    row.firms = list;
+  }
+}
+
 /** Оборотная ведомость по поставщикам за период: долг на начало → приход → оплата → долг на конец. */
 export function getSupplierDebtMovementReport(
   branchId = DEFAULT_BRANCH_ID,
@@ -439,6 +581,7 @@ export function getSupplierDebtMovementReport(
   dateTo,
   supplierIds = null,
   includeUnlinkedPayments = true,
+  options = {},
 ) {
   if (!dateFrom || !dateTo) {
     throw new Error('Укажите date_from и date_to');
@@ -603,6 +746,10 @@ export function getSupplierDebtMovementReport(
     || Math.abs(r.saldo_adjust) > 0.005
     || Math.abs(r.closing_debt) > 0.005
   ));
+
+  if (options.byFirm) {
+    attachSupplierFirmBreakdown(branchId, dateFrom, dateTo, filtered, includeUnlinkedPayments);
+  }
 
   const totals = filtered.reduce((acc, row) => ({
     opening_debt: acc.opening_debt + row.opening_debt,

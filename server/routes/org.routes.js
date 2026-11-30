@@ -95,6 +95,7 @@ export function registerOrgRoutes(app) {
         dateTo,
         supplierIds,
         includeUnlinked,
+        { byFirm: req.query.by_firm === '1' },
       ));
     } catch (e) {
       res.status(400).json({ error: e.message });

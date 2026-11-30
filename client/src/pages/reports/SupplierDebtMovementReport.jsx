@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -19,6 +20,16 @@ import {
   setLastSupplierDebtTemplateId,
 } from '../../utils/supplierDebtTemplates';
 import ReportSupplierMultiSelect from '../../components/ReportSupplierMultiSelect';
+
+const BY_FIRM_KEY = 'supplier_debt_by_firm_v1';
+
+function readByFirm() {
+  try {
+    return localStorage.getItem(BY_FIRM_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 function sameIdSet(a = [], b = []) {
   if (a.length !== b.length) return false;
@@ -41,6 +52,9 @@ export function SupplierDebtMovementReport() {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [byFirm, setByFirm] = useState(readByFirm);
+  /** Свёрнутые поставщики (по умолчанию все раскрыты) */
+  const [collapsed, setCollapsed] = useState(() => new Set());
   const { branchName, branchId } = useBranch();
   const { show, Toast } = useToast();
   const restoredBranchRef = useRef(null);
@@ -92,6 +106,7 @@ export function SupplierDebtMovementReport() {
     setLoadError('');
     const params = { date_from: dateFrom, date_to: dateTo };
     if (supplierIds.length) params.supplier_ids = supplierIds;
+    if (byFirm) params.by_firm = 1;
     api.getSupplierDebtMovementReport(params)
       .then(setReport)
       .catch((e) => {
@@ -99,13 +114,38 @@ export function SupplierDebtMovementReport() {
         setReport({ rows: [], totals: { opening_debt: 0, prihod: 0, payment: 0, saldo_adjust: 0, closing_debt: 0 }, count: 0 });
       })
       .finally(() => setLoading(false));
-  }, [dateFrom, dateTo, supplierIds]);
+  }, [dateFrom, dateTo, supplierIds, byFirm]);
 
   useEffect(() => {
     load();
   }, [branchId, load]);
 
   const rows = report?.rows || [];
+  const firmRowsCount = rows.filter((r) => r.firms?.length).length;
+  const allCollapsed = firmRowsCount > 0 && rows.every((r) => !r.firms?.length || collapsed.has(r.id));
+
+  const handleByFirmChange = (checked) => {
+    setByFirm(checked);
+    setCollapsed(new Set());
+    try {
+      localStorage.setItem(BY_FIRM_KEY, checked ? '1' : '0');
+    } catch {
+      /* private mode */
+    }
+  };
+
+  const toggleSupplier = (id) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAll = () => {
+    setCollapsed(allCollapsed ? new Set() : new Set(rows.filter((r) => r.firms?.length).map((r) => r.id)));
+  };
   const totals = report?.totals || { opening_debt: 0, prihod: 0, payment: 0, saldo_adjust: 0, closing_debt: 0 };
 
   const activeTemplate = useMemo(
@@ -195,7 +235,12 @@ export function SupplierDebtMovementReport() {
         branchName,
         dateFrom,
         dateTo,
-        rows,
+        rows: byFirm
+          ? rows.flatMap((r) => [
+            r,
+            ...(collapsed.has(r.id) ? [] : (r.firms || []).map((f) => ({ ...f, isFirm: true }))),
+          ])
+          : rows,
         totals,
         format,
         supplierFilterLabel: selectedSupplierLabel,
@@ -297,6 +342,19 @@ export function SupplierDebtMovementReport() {
                 </button>
               </div>
             </label>
+            <label className="stock-filter-toggle supplier-debt-by-firm-check">
+              <input
+                type="checkbox"
+                checked={byFirm}
+                onChange={(e) => handleByFirmChange(e.target.checked)}
+              />
+              По фирмам
+            </label>
+            {byFirm && firmRowsCount > 0 && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={toggleAll}>
+                {allCollapsed ? 'Раскрыть все' : 'Свернуть все'}
+              </button>
+            )}
           </div>
           <span className="report-meta">{loading ? 'Загрузка…' : `Строк: ${rows.length}`}</span>
         </div>
@@ -317,16 +375,46 @@ export function SupplierDebtMovementReport() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
-                <tr key={row.id}>
-                  <td>{row.name}</td>
-                  <td className="col-num">{formatMoney(row.opening_debt)}</td>
-                  <td className="col-num">{formatMoney(row.prihod)}</td>
-                  <td className="col-num">{formatMoney(row.payment)}</td>
-                  <td className="col-num">{formatMoney(row.saldo_adjust || 0)}</td>
-                  <td className="col-num"><strong>{formatMoney(row.closing_debt)}</strong></td>
-                </tr>
-              ))}
+              {rows.map((row) => {
+                const firms = byFirm ? (row.firms || []) : [];
+                const open = firms.length > 0 && !collapsed.has(row.id);
+                return (
+                  <Fragment key={row.id}>
+                    <tr
+                      className={firms.length ? 'supplier-debt-has-firms' : undefined}
+                      onClick={firms.length ? () => toggleSupplier(row.id) : undefined}
+                    >
+                      <td>
+                        {firms.length > 0 && (
+                          <span className={`supplier-debt-caret${open ? ' is-open' : ''}`} aria-hidden>▸</span>
+                        )}
+                        {row.name}
+                        {firms.length > 0 && (
+                          <span className="supplier-debt-firm-count">{firms.filter((f) => f.id).length} фирм.</span>
+                        )}
+                      </td>
+                      <td className="col-num">{formatMoney(row.opening_debt)}</td>
+                      <td className="col-num">{formatMoney(row.prihod)}</td>
+                      <td className="col-num">{formatMoney(row.payment)}</td>
+                      <td className="col-num">{formatMoney(row.saldo_adjust || 0)}</td>
+                      <td className="col-num"><strong>{formatMoney(row.closing_debt)}</strong></td>
+                    </tr>
+                    {open && firms.map((f) => (
+                      <tr key={`${row.id}:${f.id || 'none'}`} className={`supplier-debt-firm-row${f.id ? '' : ' is-no-firm'}`}>
+                        <td>
+                          <span className="supplier-debt-firm-name">{f.name}</span>
+                          {f.inn && <span className="supplier-debt-firm-inn">ИНН {f.inn}</span>}
+                        </td>
+                        <td className="col-num">{formatMoney(f.opening_debt)}</td>
+                        <td className="col-num">{formatMoney(f.prihod)}</td>
+                        <td className="col-num">{formatMoney(f.payment)}</td>
+                        <td className="col-num">{formatMoney(f.saldo_adjust || 0)}</td>
+                        <td className="col-num">{formatMoney(f.closing_debt)}</td>
+                      </tr>
+                    ))}
+                  </Fragment>
+                );
+              })}
               {rows.length === 0 && (
                 <tr>
                   <td colSpan={6} className="empty">
