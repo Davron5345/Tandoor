@@ -16,6 +16,7 @@ import {
 } from '../cashArticles.js';
 import { getConfirmedOpeningTotals } from './openingBalanceDocuments.js';
 import { assertBankAccountInBranch } from './bankAccounts.js';
+import { assertPeriodOpen } from '../periodLock.js';
 
 export {
   getCashArticles,
@@ -335,6 +336,7 @@ export function createPayment(data, userId = null, branchId = DEFAULT_BRANCH_ID,
   const number = data.number || generatePaymentNumber(payBranchId);
   if (!data.amount || data.amount <= 0) throw new Error('Укажите сумму больше нуля');
   assertPaymentShiftAccess(userRole, data.date);
+  assertPeriodOpen(payBranchId, data.date);
   assertCashArticleForPayment(data.article_id, data.type, payBranchId);
   assertPurchasePayment(data, payBranchId);
   assertClientDebtPayment(data, payBranchId);
@@ -406,6 +408,7 @@ export function updatePayment(id, data, branchId = DEFAULT_BRANCH_ID, userRole =
 
   const newDate = data.date || existing.date;
   assertPaymentShiftAccess(userRole, existing.date, newDate);
+  assertPeriodOpen(existing.branch_id || branchId, existing.date, newDate);
 
   const counterpartyId = data.counterparty_id !== undefined
     ? data.counterparty_id
@@ -477,6 +480,7 @@ export function deletePayment(id, userRole = null, branchId = DEFAULT_BRANCH_ID)
   if (!existing) throw new Error('Оплата не найдена');
   assertPaymentBranchAccess(existing.branch_id || DEFAULT_BRANCH_ID, branchId);
   assertPaymentShiftAccess(userRole, existing.date);
+  assertPeriodOpen(existing.branch_id || branchId, existing.date);
   run('DELETE FROM payments WHERE id = ?', [id]);
 }
 
@@ -491,6 +495,7 @@ export function deletePaymentsByDate(
     throw new Error('Укажите дату выписки (YYYY-MM-DD)');
   }
   assertPaymentShiftAccess(userRole, date);
+  assertPeriodOpen(branchId, date);
   const params = [date, branchId, branchId, DEFAULT_BRANCH_ID];
   let accountSql = '';
   if (bankAccountId) {

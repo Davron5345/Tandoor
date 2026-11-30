@@ -13,6 +13,9 @@ import { getCounterparty } from './counterparties.js';
 import { assertBankAccountInBranch } from './bankAccounts.js';
 import { addDocumentHistory } from '../documentSnapshot.js';
 import { getCounterpartyDebtAsOf } from './reports.js';
+import { assertPeriodOpen } from '../periodLock.js';
+import { ensureDefaultCashArticle } from '../cashArticles.js';
+import { SUPPLIER_ADJUST_ARTICLE_CODE } from '../cashArticleDefaults.js';
 
 const { queryAll, queryOne, run, transaction } = db;
 
@@ -229,6 +232,7 @@ export function enrichOpeningBalanceDocument(doc) {
   const title = openingBalanceDocTitle(lines);
   return {
     ...doc,
+    pnl_correction: Boolean(doc.article_id),
     lines,
     totals,
     title,
@@ -352,6 +356,18 @@ function applySetBalanceLines(documentId, date, branchId) {
   return updated;
 }
 
+/**
+ * Статья P&L для корректировки долга (только у строк «установить долг»).
+ * pnl=true → статья «Корректировка расчётов с поставщиками», иначе разница только в долге.
+ */
+function resolvePnlArticleId(pnl, lines, branchId) {
+  if (!pnl) return null;
+  if (!lines.some((l) => l.balance_mode === 'set')) {
+    throw new Error('В P&L можно провести только корректировку «Долг на дату»');
+  }
+  return ensureDefaultCashArticle(branchId, SUPPLIER_ADJUST_ARTICLE_CODE);
+}
+
 export function createOpeningBalanceDocument(data, userId = null, branchId = DEFAULT_BRANCH_ID, opts = {}) {
   if (!getBranch(branchId)) throw new Error('Филиал не найден');
 
@@ -365,13 +381,15 @@ export function createOpeningBalanceDocument(data, userId = null, branchId = DEF
   const number = data.number || generateDocNumber(branchId);
   const total = calcTotal(lines);
   const status = data.status === 'confirmed' ? 'confirmed' : 'draft';
+  if (status === 'confirmed') assertPeriodOpen(branchId, date);
+  const articleId = resolvePnlArticleId(Boolean(data.pnl_correction), lines, branchId);
 
   transaction(() => {
     run(
       `INSERT INTO documents
-        (id, number, type, date, comment, branch_id, total_amount, status)
-       VALUES (?, ?, 'opening_balance', ?, ?, ?, ?, ?)`,
-      [id, number, date, String(data.comment || '').trim(), branchId, total, status],
+        (id, number, type, date, comment, branch_id, total_amount, status, article_id)
+       VALUES (?, ?, 'opening_balance', ?, ?, ?, ?, ?, ?)`,
+      [id, number, date, String(data.comment || '').trim(), branchId, total, status, articleId],
     );
     insertLines(id, lines);
     addHistory(id, 'created', userId);
@@ -409,11 +427,13 @@ export function updateOpeningBalanceDocument(id, data, userId = null, branchId =
 
   if (lines.length === 0) throw new Error('Добавьте хотя бы одну строку');
   const total = calcTotal(lines);
+  const pnl = data.pnl_correction !== undefined ? Boolean(data.pnl_correction) : Boolean(doc.article_id);
+  const articleId = resolvePnlArticleId(pnl && lines.some((l) => l.balance_mode === 'set'), lines, branchId);
 
   transaction(() => {
     run(
-      `UPDATE documents SET date = ?, comment = ?, total_amount = ?, status = 'draft', updated_at = datetime('now') WHERE id = ?`,
-      [date, String(data.comment ?? doc.comment ?? '').trim(), total, id],
+      `UPDATE documents SET date = ?, comment = ?, total_amount = ?, status = 'draft', article_id = ?, updated_at = datetime('now') WHERE id = ?`,
+      [date, String(data.comment ?? doc.comment ?? '').trim(), total, articleId, id],
     );
     run('DELETE FROM opening_balance_lines WHERE document_id = ?', [id]);
     insertLines(id, lines);
@@ -432,6 +452,7 @@ export function confirmOpeningBalanceDocument(id, userId = null, branchId = DEFA
 
   const lines = loadLines(id);
   if (lines.length === 0) throw new Error('Нет строк для проведения');
+  assertPeriodOpen(branchId, doc.date);
 
   transaction(() => {
     const confirmedLines = applySetBalanceLines(id, doc.date, branchId);
@@ -451,6 +472,7 @@ export function cancelOpeningBalanceDocument(id, userId = null, branchId = DEFAU
   const doc = getDocRow(id, branchId);
   if (!doc) throw new Error('Документ не найден');
   if (doc.status !== 'confirmed') throw new Error('Отменить можно только проведённый документ');
+  assertPeriodOpen(branchId, doc.date);
 
   const force = opts.role === 'admin' && opts.force !== false;
   const lines = loadLines(id);

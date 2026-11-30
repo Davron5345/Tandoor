@@ -1081,6 +1081,30 @@ export function getPnLReport(branchId = DEFAULT_BRANCH_ID, dateFrom = null, date
   `, remainderParams);
   const remainderShortage = remainderRows.reduce((s, r) => s + (Number(r.amount) || 0), 0);
 
+  // Корректировки долга из НС («Долг на дату» + «Разницу в P&L»):
+  // рост долга поставщику / падение долга клиента — расход, обратное — доход.
+  const obParams = [branchId];
+  const obDateFilter = buildDateFilter('d.date', dateFrom, dateTo, obParams);
+  const obAdjustRows = queryAll(`
+    SELECT ca.code, COALESCE(ca.name, 'Корректировка расчётов') as name,
+      COALESCE(SUM(CASE WHEN obl.line_type = 'creditor' THEN obl.amount ELSE -obl.amount END), 0) as amount
+    FROM documents d
+    JOIN opening_balance_lines obl ON obl.document_id = d.id
+    LEFT JOIN cash_articles ca ON ca.id = d.article_id
+    WHERE d.type = 'opening_balance' AND d.status = 'confirmed' AND d.branch_id = ?
+      AND d.article_id IS NOT NULL
+      AND obl.balance_mode = 'set'
+      AND obl.line_type IN ('creditor', 'debtor')
+    ${obDateFilter}
+    GROUP BY ca.id, ca.code, ca.name
+  `, obParams).map((r) => ({ ...r, amount: Number(r.amount) || 0 }));
+  const obAdjustExpenseRows = obAdjustRows.filter((r) => r.amount > 0.005);
+  const obAdjustIncomeRows = obAdjustRows
+    .filter((r) => r.amount < -0.005)
+    .map((r) => ({ ...r, amount: -r.amount }));
+  const obAdjustExpense = obAdjustExpenseRows.reduce((s, r) => s + r.amount, 0);
+  const obAdjustIncome = obAdjustIncomeRows.reduce((s, r) => s + r.amount, 0);
+
   const sales = (salesRow?.total || 0) + (dishSalesRow?.total || 0);
   const returns = returnsRow?.total || 0;
   const revenue = sales - returns;
@@ -1088,8 +1112,8 @@ export function getPnLReport(branchId = DEFAULT_BRANCH_ID, dateFrom = null, date
   const grossProfit = revenue - cogs;
   const grossMarginPct = revenue > 0 ? Math.round((grossProfit / revenue) * 10000) / 100 : 0;
   const operatingExpenses = expenseRows.reduce((s, r) => s + (r.amount || 0), 0)
-    + inventoryShortage + remainderShortage;
-  const otherIncome = incomeRows.reduce((s, r) => s + (r.amount || 0), 0) + inventorySurplus;
+    + inventoryShortage + remainderShortage + obAdjustExpense;
+  const otherIncome = incomeRows.reduce((s, r) => s + (r.amount || 0), 0) + inventorySurplus + obAdjustIncome;
   const netProfit = grossProfit - operatingExpenses + otherIncome;
   const missingCostLines = cogsSalesRow?.missing_cost_lines || 0;
 
@@ -1131,6 +1155,12 @@ export function getPnLReport(branchId = DEFAULT_BRANCH_ID, dateFrom = null, date
         ...(inventoryShortage > 0
           ? [{ code: 'inventory', name: 'Инвентаризация', amount: inventoryShortage, source: 'inventory' }]
           : []),
+        ...obAdjustExpenseRows.map((r) => ({
+          code: r.code || 'exp_supplier_adjust',
+          name: r.name,
+          amount: r.amount,
+          source: 'debt_adjustment',
+        })),
       ],
     },
     other_income: {
@@ -1144,6 +1174,12 @@ export function getPnLReport(branchId = DEFAULT_BRANCH_ID, dateFrom = null, date
         ...(inventorySurplus > 0
           ? [{ code: 'inventory', name: 'Инвентаризация', amount: inventorySurplus, source: 'inventory' }]
           : []),
+        ...obAdjustIncomeRows.map((r) => ({
+          code: r.code || 'exp_supplier_adjust',
+          name: r.name,
+          amount: r.amount,
+          source: 'debt_adjustment',
+        })),
       ],
     },
     by_category: categoryRows.map((row) => ({

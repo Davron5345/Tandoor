@@ -12,6 +12,7 @@ import { listDocumentAttachments, deleteAllDocumentAttachments } from '../docume
 import { snapshotDocument } from '../documentSnapshot.js';
 import { telegramUrlFromInboxRow } from '../telegramLinks.js';
 import { buildSearchMatcher } from '../searchText.js';
+import { assertPeriodOpen } from '../periodLock.js';
 import {
   addHistory,
   generateDocNumber,
@@ -1045,6 +1046,7 @@ function persistInventoryDocument(existingId, data, userId, branchId, existing =
 
 export function createDocument(data, userId = null, branchId = DEFAULT_BRANCH_ID) {
   assertValidDate(data.date);
+  if (data.status === 'confirmed') assertPeriodOpen(branchId, data.date);
   if (data.type === 'dish_sale') {
     const items = normalizeItems(data.items);
     assertActiveBranchOwnership(data.branch_id, branchId);
@@ -1265,6 +1267,12 @@ function updateDocumentImpl(id, data, userId, branchId) {
   if (!existingDoc) throw new Error('Документ не найден');
   if (existingDoc.status === 'cancelled') throw new Error('Отменённый документ нельзя редактировать');
   if (data.date !== undefined) assertValidDate(data.date);
+  {
+    const lockBranch = existingDoc.branch_id || DEFAULT_BRANCH_ID;
+    const nextDate = data.date !== undefined ? data.date : existingDoc.date;
+    if (existingDoc.status === 'confirmed') assertPeriodOpen(lockBranch, existingDoc.date, nextDate);
+    else if (data.status === 'confirmed') assertPeriodOpen(lockBranch, nextDate);
+  }
 
   const docType = data.type || existingDoc.type;
 
@@ -1509,6 +1517,7 @@ export function confirmDocument(id, userId = null) {
   if (!doc) throw new Error('Документ не найден');
   if (doc.status === 'confirmed') return getDocument(id, doc.branch_id);
   if (doc.status === 'cancelled') throw new Error('Документ отменён');
+  assertPeriodOpen(doc.branch_id || DEFAULT_BRANCH_ID, doc.date);
   if (doc.ai_recognized && Number(doc.ai_unconfirmed_count) > 0) {
     throw new Error('Сначала подтвердите позиции, распознанные ИИ (сохраните документ после проверки)');
   }
@@ -1750,6 +1759,7 @@ function cancelDocumentImpl(id, userId, opts) {
   const inventoryParent = isInventoryParentDoc(doc);
   const branchId = doc.branch_id || DEFAULT_BRANCH_ID;
   const adminCascade = isAdminCascade(opts);
+  if (doc.status === 'confirmed') assertPeriodOpen(branchId, doc.date);
 
   if (doc.status === 'cancelled') {
     if (!inventoryParent) return getDocument(id);
@@ -1808,6 +1818,7 @@ export function deleteDocument(id, opts = {}) {
 function deleteDocumentImpl(id, opts) {
   const doc = queryOne('SELECT * FROM documents WHERE id = ?', [id]);
   if (!doc) throw new Error('Документ не найден');
+  if (doc.status === 'confirmed') assertPeriodOpen(doc.branch_id || DEFAULT_BRANCH_ID, doc.date);
   if (doc.inventory_coverage === 'remainder' && doc.status === 'confirmed') {
     throw new Error('Сначала отмените списание непересчитанного');
   }

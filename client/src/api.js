@@ -229,6 +229,11 @@ export const api = {
     return request(`/reports/cash-articles${q ? `?${q}` : ''}`);
   },
   getOpeningBalance: () => request('/opening-balance'),
+  getPeriodLock: () => request('/period-lock'),
+  setPeriodLock: (lockedUntil) => request('/period-lock', {
+    method: 'PUT',
+    body: JSON.stringify({ locked_until: lockedUntil || null }),
+  }),
   getOpeningBalanceDocument: (id) => request(`/opening-balance/documents/${id}`),
   getOpeningBalanceCounterpartyDebt: (params = {}) => {
     const q = new URLSearchParams();

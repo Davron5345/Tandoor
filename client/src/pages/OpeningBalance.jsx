@@ -302,6 +302,10 @@ export default function OpeningBalance() {
   const canEdit = hasPermission(user, 'opening_balance.edit');
   const isAdmin = user?.role === 'admin';
   const [setDebtToday, setSetDebtToday] = useState(false);
+  const [pnlCorrection, setPnlCorrection] = useState(false);
+  const [periodLock, setPeriodLockState] = useState(null);
+  const [periodLockInput, setPeriodLockInput] = useState('');
+  const [periodLockSaving, setPeriodLockSaving] = useState(false);
   const [debtPreview, setDebtPreview] = useState({});
   const openParamConsumed = useRef(null);
 
@@ -310,9 +314,14 @@ export default function OpeningBalance() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await api.getOpeningBalance();
+      const [data, lock] = await Promise.all([
+        api.getOpeningBalance(),
+        api.getPeriodLock().catch(() => ({ locked_until: null })),
+      ]);
       setSummary(data.summary);
       setDocuments(data.documents || []);
+      setPeriodLockState(lock?.locked_until || null);
+      setPeriodLockInput(lock?.locked_until || '');
     } catch (e) {
       show(e.message, 'error');
     } finally {
@@ -381,6 +390,7 @@ export default function OpeningBalance() {
       lines: defaultNewDocLines(lineType),
     });
     setSetDebtToday(false);
+    setPnlCorrection(false);
     setDebtPreview({});
     setCreateModalType(lineType);
   };
@@ -389,6 +399,7 @@ export default function OpeningBalance() {
     setCreateModalType(null);
     setCreateForm(emptyDoc);
     setSetDebtToday(false);
+    setPnlCorrection(false);
     setDebtPreview({});
     setCreateModalReadOnly(false);
     if (view !== 'edit') setEditId(null);
@@ -400,6 +411,7 @@ export default function OpeningBalance() {
     const next = formFromObDoc(doc);
     setCreateForm(next);
     setSetDebtToday(isAdmin && next.lines.some((l) => l.balance_mode === 'set'));
+    setPnlCorrection(Boolean(doc.pnl_correction));
     setDebtPreview({});
     setEditId(doc.id);
     setCreateModalReadOnly(!!readOnly);
@@ -408,12 +420,26 @@ export default function OpeningBalance() {
     return true;
   }, [isAdmin]);
 
+  /** «Долг на дату»: дата документа = дата сверки (по умолчанию сегодня, можно изменить). */
   const toggleSetDebtToday = (checked) => {
     setSetDebtToday(checked);
-    if (checked) {
-      const today = todayLocalIso();
-      if (createModalType) setCreateForm((f) => ({ ...f, date: today }));
-      else setForm((f) => ({ ...f, date: today }));
+    if (!checked) setPnlCorrection(false);
+  };
+
+  const savePeriodLock = async (value) => {
+    if (value && !window.confirm(
+      `Закрыть период по ${formatDate(value)}? Документы и оплаты с этой датой и раньше нельзя будет проводить, менять и удалять (никому, включая админа).`,
+    )) return;
+    setPeriodLockSaving(true);
+    try {
+      const res = await api.setPeriodLock(value || null);
+      setPeriodLockState(res?.locked_until || null);
+      setPeriodLockInput(res?.locked_until || '');
+      show(res?.locked_until ? `Период закрыт по ${formatDate(res.locked_until)}` : 'Закрытие периода снято');
+    } catch (e) {
+      show(e.message, 'error');
+    } finally {
+      setPeriodLockSaving(false);
     }
   };
 
@@ -457,6 +483,7 @@ export default function OpeningBalance() {
         date: createForm.date,
         comment: createForm.comment,
         lines,
+        pnl_correction: isAdmin && setDebtToday && pnlCorrection,
       };
       let doc;
       if (editId) {
@@ -497,6 +524,7 @@ export default function OpeningBalance() {
         lines: mapped,
       });
       setSetDebtToday(mapped.some((l) => l.balance_mode === 'set'));
+      setPnlCorrection(Boolean(doc.pnl_correction));
       setView('edit');
     } catch (e) {
       show(e.message, 'error');
@@ -607,6 +635,7 @@ export default function OpeningBalance() {
       const payload = {
         date: form.date,
         comment: form.comment,
+        pnl_correction: isAdmin && setDebtToday && pnlCorrection,
         lines,
       };
       let doc;
@@ -849,11 +878,11 @@ export default function OpeningBalance() {
         <p className="ob-create-modal-hint">{createModalHint(createModalType)}</p>
         <div className="opening-balance-doc-meta">
           <div className="form-group">
-            <label>Дата начала учёта *</label>
+            <label>{isAdmin && setDebtToday ? 'Дата сверки *' : 'Дата начала учёта *'}</label>
             <input
               type="date"
               value={createForm.date}
-              disabled={createModalReadOnly || (isAdmin && setDebtToday)}
+              disabled={createModalReadOnly}
               onChange={(e) => setCreateForm({ ...createForm, date: e.target.value })}
             />
           </div>
@@ -874,9 +903,23 @@ export default function OpeningBalance() {
                 disabled={createModalReadOnly}
                 onChange={(e) => toggleSetDebtToday(e.target.checked)}
               />
-              Долг на сегодня
+              Долг на дату
               <span className="ob-set-debt-check-hint">
-                Сумма — какой долг должен быть сейчас. Дальше идут приходы и оплаты.
+                Сумма — какой долг должен быть на дату сверки. Приходы и оплаты после неё считаются сверху.
+              </span>
+            </label>
+          )}
+          {isAdmin && setDebtToday && (
+            <label className="ob-set-debt-check">
+              <input
+                type="checkbox"
+                checked={pnlCorrection}
+                disabled={createModalReadOnly}
+                onChange={(e) => setPnlCorrection(e.target.checked)}
+              />
+              Разницу в P&L
+              <span className="ob-set-debt-check-hint">
+                Разница пойдёт в прибыль по статье «Корректировка расчётов с поставщиками»: долг вырос — расход, уменьшился — доход. Без галочки меняется только долг.
               </span>
             </label>
           )}
@@ -1085,6 +1128,49 @@ export default function OpeningBalance() {
             </div>
           )}
 
+          {(isAdmin || periodLock) && (
+            <div className="card ob-period-lock">
+              <div className="ob-period-lock-text">
+                <strong>Закрытие периода</strong>
+                <span className="report-meta">
+                  {periodLock
+                    ? `Закрыт по ${formatDate(periodLock)}: документы и оплаты с этой датой и раньше не проводятся, не меняются и не удаляются.`
+                    : 'Период не закрыт. После сверки укажите дату — правки задним числом станут невозможны.'}
+                </span>
+              </div>
+              {isAdmin && (
+                <div className="ob-period-lock-controls">
+                  <input
+                    type="date"
+                    value={periodLockInput}
+                    disabled={periodLockSaving}
+                    onChange={(e) => setPeriodLockInput(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={periodLockSaving || !periodLockInput || periodLockInput === periodLock}
+                    onClick={() => savePeriodLock(periodLockInput)}
+                  >
+                    Закрыть по дату
+                  </button>
+                  {periodLock && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      disabled={periodLockSaving}
+                      onClick={() => {
+                        if (window.confirm('Снять закрытие периода? Снова можно будет менять старые документы.')) savePeriodLock(null);
+                      }}
+                    >
+                      Снять
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {!loading && documents.length === 0 ? (
             <div className="card opening-balance-empty">
               <div className="opening-balance-empty-icon" aria-hidden>⚖️</div>
@@ -1194,11 +1280,11 @@ export default function OpeningBalance() {
             </div>
             <div className="opening-balance-doc-meta">
               <div className="form-group">
-                <label>Дата начала учёта *</label>
+                <label>{isAdmin && setDebtToday ? 'Дата сверки *' : 'Дата начала учёта *'}</label>
                 <input
                   type="date"
                   value={form.date}
-                  disabled={isReadOnly || (isAdmin && setDebtToday)}
+                  disabled={isReadOnly}
                   onChange={(e) => setForm({ ...form, date: e.target.value })}
                 />
               </div>
@@ -1219,12 +1305,26 @@ export default function OpeningBalance() {
                     disabled={isReadOnly}
                     onChange={(e) => toggleSetDebtToday(e.target.checked)}
                   />
-                  Долг на сегодня
+                  Долг на дату
                   <span className="ob-set-debt-check-hint">
-                    Сумма — какой долг должен быть на дату документа.
+                    Сумма — какой долг должен быть на дату сверки.
                   </span>
                 </label>
               )}
+          {isAdmin && setDebtToday && (
+            <label className="ob-set-debt-check">
+              <input
+                type="checkbox"
+                checked={pnlCorrection}
+                disabled={isReadOnly}
+                onChange={(e) => setPnlCorrection(e.target.checked)}
+              />
+              Разницу в P&L
+              <span className="ob-set-debt-check-hint">
+                Разница пойдёт в прибыль по статье «Корректировка расчётов с поставщиками»: долг вырос — расход, уменьшился — доход. Без галочки меняется только долг.
+              </span>
+            </label>
+          )}
             </div>
             <div className="opening-balance-doc-totals">
               <span>Касса: <strong>{formatMoney(formTotals.cash)}</strong></span>

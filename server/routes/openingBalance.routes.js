@@ -1,4 +1,5 @@
-import { requirePermission, attachBranch } from '../middleware.js';
+import { requirePermission, requireAdmin, attachBranch } from '../middleware.js';
+import { getPeriodLock, setPeriodLock } from '../periodLock.js';
 import { logAudit } from '../auditLog.js';
 import { getBusinessBalanceSummary, getMoneyBalances } from '../openingBalance.js';
 import {
@@ -106,6 +107,26 @@ export function registerOpeningBalanceRoutes(app) {
   app.delete('/api/opening-balance/documents/:id', requirePermission('opening_balance.edit'), attachBranch, (req, res) => {
     try {
       res.json(deleteOpeningBalanceDocument(req.params.id, req.branchId));
+    } catch (e) {
+      res.status(400).json({ error: e.message });
+    }
+  });
+
+  /** Закрытие периода: дата, по которую (включительно) операции заблокированы */
+  app.get('/api/period-lock', requirePermission('opening_balance.view'), attachBranch, (req, res) => {
+    res.json({ locked_until: getPeriodLock(req.branchId) });
+  });
+
+  app.put('/api/period-lock', requireAdmin, attachBranch, (req, res) => {
+    try {
+      const before = getPeriodLock(req.branchId);
+      const lockedUntil = setPeriodLock(req.branchId, req.body?.locked_until || null);
+      logAudit(req, 'period_lock.set', {
+        entity_type: 'branch',
+        entity_id: req.branchId,
+        meta: { before, after: lockedUntil },
+      });
+      res.json({ locked_until: lockedUntil });
     } catch (e) {
       res.status(400).json({ error: e.message });
     }

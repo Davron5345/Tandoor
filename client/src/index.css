@@ -17028,6 +17028,36 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   color: var(--text-muted);
 }
 
+.ob-period-lock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+
+.ob-period-lock-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.ob-period-lock-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ob-period-lock-controls input[type="date"] {
+  width: auto;
+  min-width: 150px;
+}
+
 .ob-debt-hint {
   margin-top: 6px;
   font-size: 12px;

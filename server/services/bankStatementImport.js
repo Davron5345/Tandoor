@@ -14,6 +14,7 @@ import {
 } from './counterparties.js';
 import { BANK_SERVICE_ARTICLE_CODE } from '../cashArticleDefaults.js';
 import { ensureDefaultCashArticle } from '../cashArticles.js';
+import { assertPeriodOpen } from '../periodLock.js';
 import {
   detectRetailChannel,
   ensureRetailClientSetup,
@@ -1170,6 +1171,7 @@ export function confirmBankStatementImport(
   ensureRetailClientSetup(branchId);
 
   const datesInSelection = [...new Set(selectedRows.map((r) => r.date).filter(Boolean))];
+  assertPeriodOpen(branchId, ...datesInSelection);
   let replaceDates = Array.isArray(options.replaceDates)
     ? options.replaceDates.filter(Boolean)
     : null;
