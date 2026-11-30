@@ -545,7 +545,21 @@ test('inventory: partial leaves unlisted stock; full writes off leftovers with a
   const { deleteUser } = await import('../auth.js');
   assert.throws(() => deleteUser(sklad.id), /долг по инвентаризации/);
 
-  svc.cancelDocument(full.id, 'test-user');
+  // Обычная роль: нельзя снять проведение и править, пока есть выплаты по списанию
+  assert.throws(() => svc.cancelDocument(full.id, 'test-user'), /оплаты по списанию непересчитанного/);
+  assert.throws(() => svc.updateDocument(full.id, {
+    type: 'inventory',
+    to_department_id: deptId,
+    inventory_coverage: 'full',
+    article_id: articleId,
+    liable_user_id: sklad.id,
+    items: [{ product_id: counted.id, book_qty: 10, quantity: 8, unit_cost: 100 }],
+    status: 'confirmed',
+  }, 'test-user', 'main'), /оплаты по списанию непересчитанного/);
+  assert.equal(svc.getDocument(full.id, 'main').status, 'confirmed');
+
+  // Админ снимает проведение — выплата остаётся у старого списания до повторного проведения
+  svc.cancelDocument(full.id, 'test-user', { role: 'admin' });
   assert.equal(getDepartmentStockWithCost(deptId, counted.id).stock, 10);
   assert.equal(getDepartmentStockWithCost(deptId, leftover.id).stock, 5);
   const unconfirmed = svc.getDocument(full.id, 'main');
@@ -564,12 +578,31 @@ test('inventory: partial leaves unlisted stock; full writes off leftovers with a
     liable_user_id: sklad.id,
     items: [{ product_id: counted.id, book_qty: 10, quantity: 7, unit_cost: 100 }],
     status: 'confirmed',
-  }, 'test-user', 'main');
+  }, 'test-user', 'main', { role: 'admin' });
   assert.equal(edited.status, 'confirmed');
   assert.equal(getDepartmentStockWithCost(deptId, counted.id).stock, 7);
   assert.equal(getDepartmentStockWithCost(deptId, leftover.id).stock, 0);
   assert.ok(edited.remainder_document);
   assert.equal(edited.remainder_document.status, 'confirmed');
+  assert.notEqual(edited.remainder_document.id, full.remainder_document.id);
+
+  // Выплата 400 переехала на новое списание — долг не «воскрес» целиком
+  assert.equal(db.queryOne('SELECT document_id FROM payments WHERE id = ?', [pay.id]).document_id, edited.remainder_document.id);
+  assert.equal(edited.remainder_document.paid, 400);
+  const relinked = svc.getLiableDebtsReport('main').rows.find((r) => r.id === `user:${sklad.id}`);
+  assert.equal(relinked.charged, 1000);
+  assert.equal(relinked.repaid, 400);
+  assert.equal(relinked.balance, 600);
+
+  // Удаление админом: убираются все списания этой инвентаризации, выплата отвязывается
+  svc.deleteDocument(full.id, { role: 'admin' });
+  assert.equal(db.queryOne(
+    "SELECT COUNT(*) AS c FROM documents WHERE source_document_id = ? AND inventory_coverage = 'remainder'",
+    [full.id],
+  ).c, 0);
+  const detached = db.queryOne('SELECT document_id, amount FROM payments WHERE id = ?', [pay.id]);
+  assert.equal(detached.document_id, null);
+  assert.equal(detached.amount, 400);
 });
 
 test('inventory: full leftover can hang on a department', async () => {

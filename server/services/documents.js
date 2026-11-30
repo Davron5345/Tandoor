@@ -30,6 +30,7 @@ import {
   attachRemaindersToDocuments,
   createInventoryRemainderWriteoff,
   findInventoryRemainder,
+  listInventoryRemainders,
   findOpenInventoryDraft,
   inventoryItemFromStoredRow,
   inventoryStockAmountFields,
@@ -977,6 +978,9 @@ function persistInventoryDocument(existingId, data, userId, branchId, existing =
   transaction(() => {
     if (existing && wasConfirmed) {
       assertConfirmedDocCanReverse(existing, EDIT_CONFIRMED_ACTION);
+      if (!isForcedStockReverse()) {
+        assertNoLinkedPayments(id, findInventoryRemainder(id), 'изменить');
+      }
       reverseInventoryRemainder(id, userId);
       updateStock(id, true);
     }
@@ -1767,7 +1771,7 @@ function cancelDocumentImpl(id, userId, opts) {
       cancelLinkedConfirmedReturns(id, userId, opts);
     } else {
       assertNoLinkedConfirmedReturns(id);
-      assertNoLinkedPayments(id, null, 'отменить');
+      assertNoLinkedPayments(id, remainder, inventoryParent ? 'снять проведение у' : 'отменить');
     }
     assertConfirmedDocCanReverse(doc);
   }
@@ -1780,9 +1784,8 @@ function cancelDocumentImpl(id, userId, opts) {
   transaction(() => {
     if (adminCascade && doc.status === 'confirmed') {
       detachPaymentsForDocument(id, 'Отвязано при отмене документа админом');
-      if (remainder) {
-        detachPaymentsForDocument(remainder.id, 'Отвязано при отмене инвентаризации админом');
-      }
+      // Выплаты по списанию инвентаризации не отвязываем: при повторном проведении
+      // они переедут на новое списание (relinkRemainderPayments).
     }
     if (remainder) reverseInventoryRemainder(id, userId);
     if (doc.status === 'confirmed') updateStock(id, true);
@@ -1824,8 +1827,10 @@ function deleteDocumentImpl(id, opts) {
   }
 
   const remainder = doc.type === 'inventory' ? findInventoryRemainder(id) : null;
+  const allRemainders = isInventoryParentDoc(doc) ? listInventoryRemainders(id) : [];
   if (!adminCascade) {
     assertNoLinkedPayments(id, remainder, 'удалить');
+    for (const r of allRemainders) assertNoLinkedPayments(r.id, null, 'удалить');
   }
 
   if (doc.status === 'confirmed') {
@@ -1835,14 +1840,14 @@ function deleteDocumentImpl(id, opts) {
   transaction(() => {
     if (adminCascade) {
       detachPaymentsForDocument(id, 'Отвязано при удалении документа админом');
-      if (remainder) {
-        detachPaymentsForDocument(remainder.id, 'Отвязано при удалении инвентаризации админом');
+      for (const r of allRemainders) {
+        detachPaymentsForDocument(r.id, 'Отвязано при удалении инвентаризации админом');
       }
     }
-    if (remainder) {
-      if (remainder.status === 'confirmed') updateStock(remainder.id, true);
-      deleteAllDocumentAttachments(remainder.id);
-      run('DELETE FROM documents WHERE id = ?', [remainder.id]);
+    for (const r of allRemainders) {
+      if (r.status === 'confirmed') updateStock(r.id, true);
+      deleteAllDocumentAttachments(r.id);
+      run('DELETE FROM documents WHERE id = ?', [r.id]);
     }
     if (doc.status === 'confirmed') {
       updateStock(id, true);

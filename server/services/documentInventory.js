@@ -401,14 +401,67 @@ export function reverseInventoryRemainder(parentId, userId = null) {
   addHistory(remainder.id, 'cancelled', userId);
 }
 
+/** Все списания непересчитанного этой инвентаризации (включая старые отменённые). */
+export function listInventoryRemainders(parentId) {
+  if (!parentId) return [];
+  return queryAll(`
+    SELECT * FROM documents
+    WHERE type = 'inventory' AND inventory_coverage = 'remainder' AND source_document_id = ?
+  `, [parentId]);
+}
+
+function sameLiable(payment, remainder) {
+  return (payment.liable_user_id || null) === (remainder?.liable_user_id || null)
+    && (payment.liable_department_id || null) === (remainder?.liable_department_id || null);
+}
+
+/**
+ * Выплаты долга («Возврат долга») висят на документе списания. После снятия проведения
+ * и повторного проведения списание создаётся заново — переносим выплаты со старых
+ * списаний на новое (тот же должник), иначе погашенный долг снова считается целиком.
+ * Если нового списания нет или должник другой — отвязываем с пометкой (касса не трогается).
+ */
+function relinkRemainderPayments(parent, newRemainderId) {
+  const newRemainder = newRemainderId
+    ? queryOne('SELECT * FROM documents WHERE id = ?', [newRemainderId])
+    : null;
+  const oldIds = listInventoryRemainders(parent.id)
+    .map((r) => r.id)
+    .filter((rid) => rid !== newRemainderId);
+  if (!oldIds.length) return;
+  const placeholders = oldIds.map(() => '?').join(',');
+  const payments = queryAll(
+    `SELECT id, comment, liable_user_id, liable_department_id
+     FROM payments WHERE document_id IN (${placeholders})`,
+    oldIds,
+  );
+  for (const p of payments) {
+    if (newRemainder && sameLiable(p, newRemainder)) {
+      run('UPDATE payments SET document_id = ? WHERE id = ?', [newRemainder.id, p.id]);
+      continue;
+    }
+    const reason = `Отвязано: списания по инвентаризации №${parent.number} на этого должника больше нет`;
+    const base = String(p.comment || '').trim();
+    const note = (base ? `${base} · ${reason}` : reason).slice(0, 500);
+    run('UPDATE payments SET document_id = NULL, comment = ? WHERE id = ?', [note, p.id]);
+  }
+}
+
 export function createInventoryRemainderWriteoff(parent, countedItems, userId = null) {
-  if (!parent || parent.inventory_coverage !== 'full') return null;
+  if (!parent) return null;
+  if (parent.inventory_coverage !== 'full') {
+    relinkRemainderPayments(parent, null);
+    return null;
+  }
   const leftovers = collectInventoryLeftovers(
     parent.to_department_id,
     parent.branch_id || DEFAULT_BRANCH_ID,
     countedItems,
   );
-  if (!leftovers.length) return null;
+  if (!leftovers.length) {
+    relinkRemainderPayments(parent, null);
+    return null;
+  }
   assertExpenseArticle(parent.article_id, parent.branch_id || DEFAULT_BRANCH_ID);
   validateInventoryShortage(parent.to_department_id, leftovers);
 
@@ -446,6 +499,7 @@ export function createInventoryRemainderWriteoff(parent, countedItems, userId = 
   const remItems = queryAll('SELECT * FROM document_items WHERE document_id = ?', [id]);
   applyInventoryStock(remDoc, remItems, false);
   addHistory(id, 'confirmed', userId);
+  relinkRemainderPayments(parent, id);
   return id;
 }
 
