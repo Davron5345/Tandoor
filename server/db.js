@@ -192,6 +192,7 @@ export async function initDb() {
     migrateBranchRestoreTandoor();
     migratePayrollFaceId();
     migrateReconciliationMarks();
+    migrateCalculationPendingLines();
     try {
       const { ensureRetailClientSetup } = await import('./services/retailAcquiring.js');
       const branches = queryAll('SELECT id FROM branches');
@@ -556,6 +557,7 @@ function migrateSchema() {
   migratePayrollFaceId();
   migrateUsersPayrollLink();
   migrateReconciliationMarks();
+  migrateCalculationPendingLines();
   migrateTelegramPrihod();
   migrateAiPrihod();
   migrateDocumentAttachments();
@@ -693,6 +695,23 @@ function migrateReconciliationMarks() {
   `);
   try {
     run('CREATE INDEX IF NOT EXISTS idx_reconciliation_marks_cp ON reconciliation_marks(branch_id, counterparty_id, date)');
+  } catch { /* */ }
+}
+
+/** Строки калькуляции из Excel, ещё не сопоставленные с товаром справочника. */
+function migrateCalculationPendingLines() {
+  run(`
+    CREATE TABLE IF NOT EXISTS calculation_pending_lines (
+      id TEXT PRIMARY KEY,
+      calculation_id TEXT NOT NULL REFERENCES calculations(id) ON DELETE CASCADE,
+      raw_name TEXT NOT NULL,
+      quantity REAL NOT NULL DEFAULT 0,
+      unit TEXT DEFAULT '',
+      sort_order INTEGER DEFAULT 0
+    )
+  `);
+  try {
+    run('CREATE INDEX IF NOT EXISTS idx_calc_pending_calc ON calculation_pending_lines(calculation_id)');
   } catch { /* */ }
 }
 

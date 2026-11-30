@@ -5,6 +5,24 @@ import { getMyShopLayout, saveMyShopLayout } from '../myShop.js';
 import { requirePermission, requireAnyPermission, requireAdmin, attachBranch } from '../middleware.js';
 
 import { setProductShopVisible } from '../productBranches.js';
+import multer from 'multer';
+import { logAudit } from '../auditLog.js';
+import { hasPermission } from '../permissions.js';
+import {
+  buildCalculationTemplateXlsx,
+  importCalculations,
+  parseCalculationWorkbook,
+} from '../calculationImport.js';
+
+const calcXlsxUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 12 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const name = String(file.originalname || '').toLowerCase();
+    if (name.endsWith('.xlsx') || name.endsWith('.xls')) cb(null, true);
+    else cb(new Error('Загрузите Excel (.xlsx) по шаблону калькуляций'));
+  },
+});
 
 export function registerCatalogRoutes(app, { productImageUpload }) {
   app.get('/api/product-categories', requireAnyPermission('products.view', 'myshop.view', 'myshop.edit'), (_, res) => {
@@ -210,6 +228,43 @@ export function registerCatalogRoutes(app, { productImageUpload }) {
     const activeOnly = req.query.active === '1';
     res.json(calculations.getCalculations(req.branchId, activeOnly, req.query.kind || null));
   });
+
+  app.get('/api/calculations/import-template.xlsx', requirePermission('calculations.view'), (_req, res) => {
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent('Шаблон калькуляций.xlsx')}`);
+    res.send(buildCalculationTemplateXlsx());
+  });
+
+  app.post(
+    '/api/calculations/import-xlsx',
+    requirePermission('calculations.edit'),
+    attachBranch,
+    (req, res, next) => {
+      calcXlsxUpload.single('file')(req, res, (err) => {
+        if (err) return res.status(400).json({ error: err.message || 'Ошибка загрузки файла' });
+        next();
+      });
+    },
+    (req, res) => {
+      try {
+        if (!req.file?.buffer) return res.status(400).json({ error: 'Прикрепите файл Excel (.xlsx)' });
+        const calcs = parseCalculationWorkbook(req.file.buffer);
+        const result = importCalculations(calcs, req.branchId, {
+          canCreateProducts: hasPermission(req.user?.role, 'products.edit'),
+        });
+        logAudit(req, 'calculation.import', {
+          meta: {
+            file: req.file.originalname,
+            created: result.created.map((c) => c.name),
+            skipped: result.skipped.length,
+          },
+        });
+        res.status(201).json(result);
+      } catch (e) {
+        res.status(400).json({ error: e.message });
+      }
+    },
+  );
 
   app.get('/api/calculations/:id', requirePermission('calculations.view'), attachBranch, (req, res) => {
     const calc = calculations.getCalculation(req.params.id, req.branchId);

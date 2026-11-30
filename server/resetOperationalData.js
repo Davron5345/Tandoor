@@ -37,6 +37,7 @@ export function resetOperationalData() {
     run('DELETE FROM document_items');
     run('DELETE FROM documents');
     run('DELETE FROM payments');
+    run('DELETE FROM calculation_pending_lines');
     run('DELETE FROM calculation_sources');
     run('DELETE FROM calculation_items');
     run('DELETE FROM calculations');

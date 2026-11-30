@@ -51,10 +51,31 @@ function getCalculationItems(calculationId) {
   }));
 }
 
+/** Строки из Excel, которые ещё не сопоставлены с товаром справочника. */
+export function getCalculationPendingLines(calculationId) {
+  return queryAll(`
+    SELECT id, raw_name, quantity, unit, sort_order
+    FROM calculation_pending_lines
+    WHERE calculation_id = ?
+    ORDER BY sort_order, raw_name
+  `, [calculationId]);
+}
+
+/** Запрет списания/разделки по калькуляции, где остались несопоставленные строки. */
+export function assertCalculationMapped(calc) {
+  const pending = calc?.pending_lines || getCalculationPendingLines(calc?.id);
+  if (pending.length) {
+    const names = pending.slice(0, 5).map((p) => `«${p.raw_name}»`).join(', ');
+    const more = pending.length > 5 ? ` и ещё ${pending.length - 5}` : '';
+    throw new Error(`В калькуляции «${calc.name}» не сопоставлены ингредиенты: ${names}${more}. Откройте калькуляцию и выберите товары.`);
+  }
+}
+
 function enrichCalculation(row) {
   if (!row) return null;
   const sources = getCalculationSources(row.id);
   const items = getCalculationItems(row.id);
+  const pendingLines = getCalculationPendingLines(row.id);
   const firstSource = sources[0];
   return {
     ...row,
@@ -62,6 +83,8 @@ function enrichCalculation(row) {
     kind: row.kind === CALC_KIND_RECIPE ? CALC_KIND_RECIPE : CALC_KIND_RAZDELKA,
     sources,
     items,
+    pending_lines: pendingLines,
+    pending_count: pendingLines.length,
     output_count: items.length,
     source_product_id: firstSource?.product_id || row.source_product_id,
     source_product_name: firstSource?.display_name || firstSource?.product_name || row.source_product_name,
@@ -106,10 +129,15 @@ export function getCalculations(branchId = DEFAULT_BRANCH_ID, activeOnly = false
       'SELECT product_id FROM calculation_sources WHERE calculation_id = ? ORDER BY sort_order',
       [row.id],
     ).map((s) => s.product_id);
+    const pendingCount = queryOne(
+      'SELECT COUNT(*) as c FROM calculation_pending_lines WHERE calculation_id = ?',
+      [row.id],
+    ).c;
     return {
       ...row,
       active: !!row.active,
       kind: row.kind === CALC_KIND_RECIPE ? CALC_KIND_RECIPE : CALC_KIND_RAZDELKA,
+      pending_count: Number(pendingCount) || 0,
       source_product_name: row.source_variant_name
         ? `${row.source_product_name} — ${row.source_variant_name}`
         : row.source_product_name,
@@ -137,7 +165,28 @@ export function getCalculation(id, branchId = null) {
   return enrichCalculation(row);
 }
 
-function normalizeSources(data, kind = CALC_KIND_RAZDELKA) {
+function normalizePendingLines(lines) {
+  return (lines || [])
+    .map((l, idx) => ({
+      raw_name: String(l.raw_name || '').trim(),
+      quantity: Number(l.quantity) || 0,
+      unit: String(l.unit || '').trim(),
+      sort_order: l.sort_order ?? idx,
+    }))
+    .filter((l) => l.raw_name);
+}
+
+function savePendingLines(calculationId, lines) {
+  run('DELETE FROM calculation_pending_lines WHERE calculation_id = ?', [calculationId]);
+  lines.forEach((line, idx) => {
+    run(`
+      INSERT INTO calculation_pending_lines (id, calculation_id, raw_name, quantity, unit, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `, [uuidv4(), calculationId, line.raw_name, line.quantity, line.unit || '', line.sort_order ?? idx]);
+  });
+}
+
+function normalizeSources(data, kind = CALC_KIND_RAZDELKA, allowEmpty = false) {
   let sources = (data.sources || []).filter((s) => s.product_id);
   if (sources.length === 0 && data.source_product_id) {
     sources = [{
@@ -147,6 +196,7 @@ function normalizeSources(data, kind = CALC_KIND_RAZDELKA) {
     }];
   }
   if (sources.length === 0) {
+    if (allowEmpty) return [];
     throw new Error(kind === CALC_KIND_RECIPE ? 'Добавьте ингредиенты' : 'Добавьте сырьё (вход)');
   }
   return sources.map((s, idx) => ({
@@ -218,6 +268,7 @@ export function applyCalculation(calculationId, inputQuantity, inputPrice, branc
   const calc = getCalculation(calculationId, branchId);
   if (!calc) throw new Error('Калькуляция не найдена');
   if (!calc.active) throw new Error('Калькуляция отключена');
+  assertCalculationMapped(calc);
 
   const qty = Number(inputQuantity);
   const price = Number(inputPrice);
@@ -324,8 +375,8 @@ export function createCalculation(data, branchId = DEFAULT_BRANCH_ID) {
   if (!name) throw new Error('Укажите название калькуляции');
   const kind = data.kind === CALC_KIND_RECIPE ? CALC_KIND_RECIPE : CALC_KIND_RAZDELKA;
 
-  const sources = normalizeSources(data, kind);
-  const primarySource = sources[0];
+  const pendingLines = normalizePendingLines(data.pending_lines);
+  const sources = normalizeSources(data, kind, pendingLines.length > 0);
   sources.forEach(assertCalcLine);
 
   const items = normalizeItems(data.items, kind).map((item, idx) => ({
@@ -350,6 +401,8 @@ export function createCalculation(data, branchId = DEFAULT_BRANCH_ID) {
     throw new Error('Добавьте блюдо (выход рецепта) без отметки «Отход»');
   }
 
+  // Пока ингредиенты не сопоставлены, служебное поле source_product_id указывает на выход.
+  const primarySource = sources[0] || { product_id: items[0].product_id, quantity: 1 };
   const id = uuidv4();
   transaction(() => {
     run(`
@@ -368,6 +421,7 @@ export function createCalculation(data, branchId = DEFAULT_BRANCH_ID) {
 
     saveCalculationSources(id, sources);
     saveCalculationItems(id, items);
+    savePendingLines(id, pendingLines);
   });
 
   return getCalculation(id);
@@ -383,12 +437,14 @@ export function updateCalculation(id, data, branchId = DEFAULT_BRANCH_ID) {
     ? CALC_KIND_RECIPE
     : (data.kind === CALC_KIND_RAZDELKA ? CALC_KIND_RAZDELKA : (existing.kind || CALC_KIND_RAZDELKA));
 
+  const pendingLines = data.pending_lines !== undefined
+    ? normalizePendingLines(data.pending_lines)
+    : existing.pending_lines;
   const sources = normalizeSources({
     sources: data.sources,
-    source_product_id: data.source_product_id || existing.source_product_id,
+    source_product_id: pendingLines.length ? null : (data.source_product_id || existing.source_product_id),
     base_quantity: data.base_quantity ?? existing.base_quantity,
-  }, kind);
-  const primarySource = sources[0];
+  }, kind, pendingLines.length > 0);
 
   const items = normalizeItems(data.items, kind).map((item, idx) => ({
     ...item,
@@ -413,6 +469,7 @@ export function updateCalculation(id, data, branchId = DEFAULT_BRANCH_ID) {
     throw new Error('Добавьте блюдо (выход рецепта) без отметки «Отход»');
   }
 
+  const primarySource = sources[0] || { product_id: items[0].product_id, quantity: 1 };
   transaction(() => {
     run(`
       UPDATE calculations
@@ -422,7 +479,7 @@ export function updateCalculation(id, data, branchId = DEFAULT_BRANCH_ID) {
       name,
       primarySource.product_id,
       primarySource.quantity,
-      data.active !== undefined ? (data.active ? 1 : 0) : existing.active,
+      (data.active !== undefined ? data.active : existing.active) ? 1 : 0,
       data.comment ?? existing.comment ?? '',
       kind,
       id,
@@ -431,6 +488,7 @@ export function updateCalculation(id, data, branchId = DEFAULT_BRANCH_ID) {
 
     saveCalculationSources(id, sources);
     saveCalculationItems(id, items);
+    savePendingLines(id, pendingLines);
   });
 
   return getCalculation(id);
@@ -442,6 +500,7 @@ export function deleteCalculation(id, branchId = DEFAULT_BRANCH_ID) {
   transaction(() => {
     run('DELETE FROM calculation_sources WHERE calculation_id = ?', [id]);
     run('DELETE FROM calculation_items WHERE calculation_id = ?', [id]);
+    run('DELETE FROM calculation_pending_lines WHERE calculation_id = ?', [id]);
     run('DELETE FROM calculations WHERE id = ? AND branch_id = ?', [id, branchId]);
   });
   return { ok: true };

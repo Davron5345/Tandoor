@@ -326,6 +326,17 @@ CREATE TABLE IF NOT EXISTS calculation_sources (
   variant_id TEXT REFERENCES product_variants(id) ON DELETE SET NULL
 );
 
+CREATE TABLE IF NOT EXISTS calculation_pending_lines (
+  id TEXT PRIMARY KEY,
+  calculation_id TEXT NOT NULL REFERENCES calculations(id) ON DELETE CASCADE,
+  raw_name TEXT NOT NULL,
+  quantity DOUBLE PRECISION NOT NULL DEFAULT 0,
+  unit TEXT DEFAULT '',
+  sort_order INTEGER DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_calc_pending_calc ON calculation_pending_lines (calculation_id);
+
 CREATE TABLE IF NOT EXISTS documents (
   id TEXT PRIMARY KEY,
   number TEXT NOT NULL,
@@ -782,6 +793,7 @@ export const PG_TABLE_IMPORT_ORDER = [
   'calculations',
   'calculation_items',
   'calculation_sources',
+  'calculation_pending_lines',
   'cash_articles',
   'documents',
   'document_items',

@@ -30,6 +30,7 @@ export function resetTestData() {
     run('DELETE FROM documents');
     run('DELETE FROM telegram_messages');
     run('DELETE FROM payments');
+    run('DELETE FROM calculation_pending_lines');
     run('DELETE FROM calculation_sources');
     run('DELETE FROM calculation_items');
     run('DELETE FROM calculations');

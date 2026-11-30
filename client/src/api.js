@@ -341,6 +341,44 @@ export const api = {
   createCalculation: (data) => request('/calculations', { method: 'POST', body: JSON.stringify(data) }),
   updateCalculation: (id, data) => request(`/calculations/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteCalculation: (id) => request(`/calculations/${id}`, { method: 'DELETE' }),
+  importCalculationsXlsx: async (file) => {
+    const form = new FormData();
+    form.append('file', file);
+    const params = new URLSearchParams();
+    if (activeBranchId) params.set('branch_id', activeBranchId);
+    const headers = {};
+    const nativeToken = getNativeSessionToken();
+    if (nativeToken) {
+      headers.Authorization = `Bearer ${nativeToken}`;
+      headers['X-Native-Client'] = '1';
+    }
+    const res = await fetch(`${getApiBaseUrl()}/api/calculations/import-xlsx?${params}`, {
+      method: 'POST', credentials: 'include', headers, body: form,
+    }).catch(() => {
+      throw new Error('Сервер недоступен. Проверьте подключение к интернету.');
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Ошибка импорта калькуляций');
+    return data;
+  },
+  downloadCalculationTemplate: async () => {
+    const headers = {};
+    const nativeToken = getNativeSessionToken();
+    if (nativeToken) headers.Authorization = `Bearer ${nativeToken}`;
+    const res = await fetch(`${getApiBaseUrl()}/api/calculations/import-template.xlsx`, {
+      credentials: 'include', headers,
+    });
+    if (!res.ok) throw new Error('Ошибка загрузки шаблона');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'shablon-kalkulyatsiy.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
 
   getDishRecipes: () => request('/dish-recipes'),
   previewDishSale: (data) => request('/dish-sales/preview', { method: 'POST', body: JSON.stringify(data) }),

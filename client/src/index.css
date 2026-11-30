@@ -5325,6 +5325,71 @@ input[type='number']::-webkit-inner-spin-button {
   flex: 1;
 }
 
+/* Калькуляции: строки из Excel, ещё не сопоставленные с товаром */
+.calc-pending-badge {
+  margin-left: 8px;
+  font-size: 11px;
+  vertical-align: middle;
+}
+.calc-pending {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  background: #fff8db;
+  border: 1px solid #f0d78c;
+  border-radius: 8px;
+  flex-shrink: 0;
+  max-height: 46%;
+  overflow-y: auto;
+}
+.calc-pending-title {
+  font-size: 13px;
+  color: #856404;
+  margin-bottom: 8px;
+  line-height: 1.4;
+}
+.calc-pending-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(180px, 1.4fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+  font-size: 13px;
+}
+.calc-pending-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.calc-pending-name strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.calc-pending-name span {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+[data-theme="dark"] .calc-pending {
+  background: color-mix(in srgb, #f5c518 12%, var(--surface));
+  border-color: color-mix(in srgb, #f5c518 40%, transparent);
+}
+[data-theme="dark"] .calc-pending-title { color: #f5d76e; }
+.calc-import-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.calc-import-skipped { color: var(--danger); }
+@media (max-width: 768px) {
+  .calc-pending-row { grid-template-columns: 1fr auto; }
+  .calc-pending-pick { grid-column: 1 / -1; grid-row: 2; }
+  /* Телефон: окно калькуляции скроллится целиком, панели не сжимаются по высоте */
+  .calc-modal { height: auto; flex: none; }
+  .calc-modal-panels { flex: none; }
+  .calc-panel { flex: none; }
+  .calc-pending { max-height: none; overflow: visible; }
+}
+
 .calc-panel-hint {
   margin: 8px 0 0;
   font-size: 12px;
@@ -5516,6 +5581,26 @@ input[type='number']::-webkit-inner-spin-button {
   .calc-modal-top {
     grid-template-columns: 1fr;
   }
+}
+
+@media (max-width: 768px) {
+  /* Телефон: таблицы калькуляции во всю высоту (окно скроллится целиком) */
+  .calc-panel .doc-modal-items-scroll {
+    max-height: none;
+    min-height: 0;
+    flex: none;
+    overflow-x: hidden;
+  }
+  .calc-panel .doc-modal-items-scroll > table {
+    table-layout: fixed;
+    width: 100%;
+    min-width: 0;
+  }
+  .calc-panel .doc-modal-items-scroll .col-num { width: 76px; }
+  .calc-panel .doc-modal-items-scroll .col-waste { width: 52px; }
+  .calc-panel .doc-modal-items-scroll .doc-items-actions-col { width: 34px; }
+  .calc-panel .doc-modal-items-scroll td:first-child { min-width: 0; overflow: hidden; }
+  .calc-panel .doc-modal-items-scroll .col-num input { width: 100%; min-width: 0; }
 }
 
 .calc-razdelka-controls {

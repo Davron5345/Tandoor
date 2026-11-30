@@ -3,7 +3,9 @@ import db from './db.js';
 import { DEFAULT_BRANCH_ID } from './branches.js';
 import { getDepartmentStock } from './departments.js';
 import { getDepartmentAvgCost } from './inventoryCost.js';
-import { getCalculation, CALC_KIND_RAZDELKA, CALC_KIND_RECIPE } from './calculations.js';
+import {
+  getCalculation, assertCalculationMapped, CALC_KIND_RAZDELKA, CALC_KIND_RECIPE,
+} from './calculations.js';
 
 const { queryOne, queryAll, run } = db;
 
@@ -76,6 +78,7 @@ export function computeRecipeConsumption(
     throw new Error('Выбранная калькуляция не является рецептом блюда');
   }
   if (!calc.active) throw new Error('Рецепт отключён');
+  assertCalculationMapped(calc);
 
   const qty = Number(soldQty);
   if (!qty || qty <= 0) throw new Error('Укажите количество блюд больше нуля');

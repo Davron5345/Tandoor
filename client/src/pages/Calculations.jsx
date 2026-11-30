@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, formatPriceInput, parsePriceInput, normalizeQuantityInput, parseQuantityInput } from '../api';
 import Modal, { useToast, ModalCancelButton } from '../components/Modal';
@@ -34,13 +34,22 @@ const emptyForm = {
   comment: '',
   sources: [{ ...emptySourceLine }],
   items: [{ ...emptyLine }],
+  pending_lines: [],
 };
+
+function formatPendingQty(line) {
+  const qty = (Number(line.quantity) || 0).toLocaleString('ru-RU', { maximumFractionDigits: 4 });
+  return `${qty}${line.unit ? ` ${line.unit}` : ''}`;
+}
 
 export default function Calculations() {
   const [list, setList] = useState([]);
   const [products, setProducts] = useState([]);
   const [modal, setModal] = useState(null);
   const [form, setForm] = useState(emptyForm);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState(null);
+  const importInputRef = useRef(null);
   const { show, Toast } = useToast();
   const { user } = useAuth();
   const { branchId } = useBranch();
@@ -75,7 +84,7 @@ export default function Calculations() {
   );
 
   const openCreate = () => {
-    setForm({ ...emptyForm, sources: [{ ...emptySourceLine }], items: [{ ...emptyLine }] });
+    setForm({ ...emptyForm, sources: [{ ...emptySourceLine }], items: [{ ...emptyLine }], pending_lines: [] });
     setModal('create');
   };
 
@@ -89,11 +98,16 @@ export default function Calculations() {
       base_quantity: calc.base_quantity || 1,
       active: !!calc.active,
       comment: calc.comment || '',
-      sources: (calc.sources?.length ? calc.sources : [{
+      pending_lines: (calc.pending_lines || []).map((p) => ({
+        raw_name: p.raw_name,
+        quantity: p.quantity,
+        unit: p.unit || '',
+      })),
+      sources: (calc.sources?.length ? calc.sources : (calc.pending_lines?.length ? [{ ...emptySourceLine }] : [{
         product_id: calc.source_product_id,
         variant_id: calc.source_variant_id || null,
         quantity: calc.base_quantity || 1,
-      }]).map((s) => ({
+      }])).map((s) => ({
         product_id: s.product_id,
         variant_id: s.variant_id || null,
         quantity: s.quantity,
@@ -139,6 +153,65 @@ export default function Calculations() {
     setForm(next);
   };
 
+  /** Сопоставить строку из Excel с товаром: строка переходит в ингредиенты с той же нормой. */
+  const mapPendingLine = (idx, pickValue) => {
+    const resolved = resolvePickFromProducts(products, pickValue);
+    if (!resolved.productId) return;
+    const line = form.pending_lines[idx];
+    const filled = form.sources.filter((s) => s.product_id);
+    const pickKey = encodeProductPick(resolved.productId, resolved.variantId);
+    const sameIdx = filled.findIndex((s) => encodeProductPick(s.product_id, s.variant_id) === pickKey);
+    let sources;
+    if (sameIdx >= 0) {
+      // Две строки Excel → один товар: нормы складываются.
+      sources = filled.map((s, i) => (i === sameIdx
+        ? { ...s, quantity: Math.round(((parseQuantityInput(s.quantity) ?? 0) + (Number(line.quantity) || 0)) * 1e6) / 1e6 }
+        : s));
+      show('Товар уже есть в ингредиентах — норма добавлена к нему');
+    } else {
+      sources = [...filled, {
+        product_id: resolved.productId,
+        variant_id: resolved.variantId,
+        quantity: line.quantity,
+      }];
+    }
+    setForm({
+      ...form,
+      sources,
+      source_product_id: sources[0].product_id,
+      pending_lines: form.pending_lines.filter((_, i) => i !== idx),
+    });
+  };
+
+  const removePendingLine = (idx) => {
+    setForm({ ...form, pending_lines: form.pending_lines.filter((_, i) => i !== idx) });
+  };
+
+  const onImportFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImporting(true);
+    try {
+      const result = await api.importCalculationsXlsx(file);
+      setImportResult(result);
+      load();
+      loadProducts();
+    } catch (err) {
+      show(err.message, 'error');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const downloadTemplate = async () => {
+    try {
+      await api.downloadCalculationTemplate();
+    } catch (err) {
+      show(err.message, 'error');
+    }
+  };
+
   const addSource = () => setForm({ ...form, sources: [...form.sources, { ...emptySourceLine }] });
 
   const removeSource = (idx) => {
@@ -182,7 +255,8 @@ export default function Calculations() {
         return;
       }
       const sources = form.sources.filter((s) => s.product_id && (parseQuantityInput(s.quantity) ?? 0) > 0);
-      if (sources.length === 0) {
+      const pendingLines = form.pending_lines || [];
+      if (sources.length === 0 && pendingLines.length === 0) {
         show('Добавьте сырьё (вход)', 'error');
         return;
       }
@@ -201,9 +275,14 @@ export default function Calculations() {
       const payload = {
         name: form.name.trim(),
         kind: form.kind === CALC_KIND_RECIPE ? CALC_KIND_RECIPE : CALC_KIND_RAZDELKA,
-        source_product_id: sources[0].product_id,
-        source_variant_id: sources[0].variant_id || null,
-        base_quantity: parseQuantityInput(sources[0].quantity) || 1,
+        source_product_id: sources[0]?.product_id || null,
+        source_variant_id: sources[0]?.variant_id || null,
+        base_quantity: sources[0] ? (parseQuantityInput(sources[0].quantity) || 1) : 1,
+        pending_lines: pendingLines.map((p) => ({
+          raw_name: p.raw_name,
+          quantity: Number(p.quantity) || 0,
+          unit: p.unit || '',
+        })),
         active: form.active,
         comment: form.comment || '',
         sources: sources.map((s) => ({
@@ -265,7 +344,25 @@ export default function Calculations() {
       <div className="page-header">
         <h1>Калькуляции</h1>
         {canEdit && (
-          <button type="button" className="btn btn-primary" onClick={openCreate}>+ Новая калькуляция</button>
+          <div className="btn-group">
+            <button type="button" className="btn btn-ghost" onClick={downloadTemplate}>Шаблон Excel</button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={importing}
+              onClick={() => importInputRef.current?.click()}
+            >
+              {importing ? 'Загрузка…' : 'Импорт Excel'}
+            </button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".xlsx,.xls"
+              hidden
+              onChange={onImportFile}
+            />
+            <button type="button" className="btn btn-primary" onClick={openCreate}>+ Новая калькуляция</button>
+          </div>
         )}
       </div>
 
@@ -293,9 +390,16 @@ export default function Calculations() {
               {list.map((c) => (
                 <tr key={c.id}>
                   <td>{calculationKindLabel(c.kind)}</td>
-                  <td><strong>{c.name}</strong></td>
-                  <td>{c.source_product_name}</td>
-                  <td>{c.base_quantity} {c.source_unit || 'шт'}</td>
+                  <td>
+                    <strong>{c.name}</strong>
+                    {c.pending_count > 0 && (
+                      <span className="badge badge-ai calc-pending-badge" title="Строки из Excel ждут выбора товара">
+                        Не сопоставлено: {c.pending_count}
+                      </span>
+                    )}
+                  </td>
+                  <td>{c.source_product_name || '—'}</td>
+                  <td>{c.source_product_name ? `${c.base_quantity} ${c.source_unit || 'шт'}` : '—'}</td>
                   <td>{c.output_count} поз.</td>
                   <td>
                     <span className={`badge badge-${c.active ? 'confirmed' : 'cancelled'}`}>
@@ -408,6 +512,42 @@ export default function Calculations() {
                   <h3>{isRecipe ? 'Ингредиенты' : 'Вход — сырьё'}</h3>
                   {canEdit && <AddRowButton onClick={addSource} />}
                 </div>
+                {form.pending_lines?.length > 0 && (
+                  <div className="calc-pending">
+                    <div className="calc-pending-title">
+                      Не сопоставлено ({form.pending_lines.length}) — выберите товар из справочника.
+                      Пока есть такие строки, продажа блюд по калькуляции не проводится.
+                    </div>
+                    {form.pending_lines.map((line, idx) => (
+                      <div className="calc-pending-row" key={`pending-${idx}-${line.raw_name}`}>
+                        <div className="calc-pending-name">
+                          <strong>{line.raw_name}</strong>
+                          <span>{formatPendingQty(line)}</span>
+                        </div>
+                        <div className="calc-pending-pick">
+                          <ProductSelect
+                            products={products}
+                            kinds={CALC_INPUT_KINDS}
+                            value=""
+                            onChange={(pickValue) => mapPendingLine(idx, pickValue)}
+                            disabled={!canEdit}
+                            placeholder="Выбрать товар..."
+                          />
+                        </div>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-ghost"
+                            title="Не списывать (например, вода)"
+                            onClick={() => removePendingLine(idx)}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="table-wrap items-table doc-items-table calc-source-table doc-modal-items-scroll">
                   <table>
                     <thead>
@@ -548,6 +688,36 @@ export default function Calculations() {
               </section>
             </div>
           </div>
+        </Modal>
+      )}
+
+      {importResult && (
+        <Modal
+          title="Импорт калькуляций"
+          onClose={() => setImportResult(null)}
+          footer={<ModalCancelButton>Закрыть</ModalCancelButton>}
+        >
+          <p>
+            Создано: <strong>{importResult.created.length}</strong>
+            {importResult.skipped.length > 0 && <>, пропущено: <strong>{importResult.skipped.length}</strong></>}
+          </p>
+          {importResult.created.length > 0 && (
+            <ul className="calc-import-list">
+              {importResult.created.map((c) => (
+                <li key={c.id}>
+                  {c.name} — сопоставлено {c.mapped}
+                  {c.pending > 0 && <span className="badge badge-ai calc-pending-badge">ждут выбора: {c.pending}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {importResult.skipped.length > 0 && (
+            <ul className="calc-import-list calc-import-skipped">
+              {importResult.skipped.map((c) => (
+                <li key={c.name}>{c.name}: {c.reason}</li>
+              ))}
+            </ul>
+          )}
         </Modal>
       )}
     </div>
