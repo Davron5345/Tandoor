@@ -1049,19 +1049,29 @@ export default function OpeningBalance() {
               <div className="stat-card debt-kpi-debtors">
                 <span className="label">Дебиторская задолженность</span>
                 <span className="value">{formatMoney(summary.debtors?.total || 0)}</span>
+                {(summary.debtors?.overpaid || 0) > 0 && (
+                  <span className="stock-kpi-hint">переплаты клиентов {formatMoney(summary.debtors.overpaid)}</span>
+                )}
               </div>
               <div className="stat-card debt-kpi-creditors">
                 <span className="label">Кредиторская задолженность</span>
                 <span className="value">{formatMoney(summary.creditors?.total || 0)}</span>
+                {(summary.creditors?.prepaid || 0) > 0 && (
+                  <span className="stock-kpi-hint">авансы поставщикам {formatMoney(summary.creditors.prepaid)}</span>
+                )}
               </div>
               <div className="stat-card">
                 <span className="label">Касса</span>
                 <span className="value">{formatMoney(summary.money?.current_cash || 0)}</span>
-                <span className="stock-kpi-hint">начало {formatMoney(summary.money?.opening_cash || 0)}</span>
+                <span className="stock-kpi-hint">
+                  начало {formatMoney(summary.money?.opening_cash || 0)}
+                  {summary.money?.cash_start_date ? ` · с ${formatDate(summary.money.cash_start_date)}` : ''}
+                </span>
               </div>
               <div className="stat-card">
                 <span className="label">Банк</span>
                 <span className="value">{formatMoney(summary.money?.current_bank || 0)}</span>
+                <span className="stock-kpi-hint">начало {formatMoney(summary.money?.opening_bank || 0)}</span>
               </div>
               <div className="stat-card ob-kpi-net">
                 <span className="label">Чистая позиция</span>

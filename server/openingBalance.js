@@ -5,59 +5,82 @@ import { getConfirmedOpeningTotals } from './services/openingBalanceDocuments.js
 
 const { queryOne, run } = db;
 
-function getCashMovementsSince(branchId, asOfDate) {
+/**
+ * Движения денег по оплатам.
+ * scope = 'cash' — только касса (без bank_account_id), scope = 'bank' — только банковские счета.
+ */
+function getMoneyMovements(branchId, { scope, sinceDate = null } = {}) {
   const incomeTypes = ['customer_income', 'other_income'];
   const expenseTypes = ['supplier_payment', 'other_expense'];
-  const branchFilter = '(branch_id = ? OR (branch_id IS NULL AND ? = ?))';
-  const incomeParams = [branchId, branchId, DEFAULT_BRANCH_ID, ...incomeTypes];
-  const expenseParams = [branchId, branchId, DEFAULT_BRANCH_ID, ...expenseTypes];
-  let dateFilter = '';
-  if (asOfDate) {
-    dateFilter = ' AND date >= ?';
-    incomeParams.push(asOfDate);
-    expenseParams.push(asOfDate);
+  const params = [
+    ...incomeTypes,
+    ...expenseTypes,
+    branchId, branchId, DEFAULT_BRANCH_ID,
+  ];
+  let where = '(branch_id = ? OR (branch_id IS NULL AND ? = ?))';
+  if (scope === 'cash') where += ' AND bank_account_id IS NULL';
+  if (scope === 'bank') where += ' AND bank_account_id IS NOT NULL';
+  if (sinceDate) {
+    where += ' AND date >= ?';
+    params.push(sinceDate);
   }
-
-  const income = queryOne(
-    `SELECT COALESCE(SUM(amount), 0) as v FROM payments
-     WHERE ${branchFilter} AND type IN (${incomeTypes.map(() => '?').join(',')})${dateFilter}`,
-    incomeParams,
-  ).v;
-
-  const expense = queryOne(
-    `SELECT COALESCE(SUM(amount), 0) as v FROM payments
-     WHERE ${branchFilter} AND type IN (${expenseTypes.map(() => '?').join(',')})${dateFilter}`,
-    expenseParams,
-  ).v;
-
+  const row = queryOne(
+    `SELECT
+      COALESCE(SUM(CASE WHEN type IN (${incomeTypes.map(() => '?').join(',')}) THEN amount ELSE 0 END), 0) as income,
+      COALESCE(SUM(CASE WHEN type IN (${expenseTypes.map(() => '?').join(',')}) THEN amount ELSE 0 END), 0) as expense
+     FROM payments WHERE ${where}`,
+    params,
+  );
+  const income = Number(row?.income) || 0;
+  const expense = Number(row?.expense) || 0;
   return { income, expense, net: income - expense };
 }
 
 export function getMoneyBalances(branchId = DEFAULT_BRANCH_ID) {
   const opening = getConfirmedOpeningTotals(branchId);
-  const movements = getCashMovementsSince(branchId, opening.start_date);
+  // Касса: НС кассы + наличные операции с даты НС кассы (банковские выписки не трогают кассу)
+  const cash = getMoneyMovements(branchId, { scope: 'cash', sinceDate: opening.cash_start_date });
+  // Банк: НС по счетам + все операции по счетам (как сальдо на странице «Банк»)
+  const bank = getMoneyMovements(branchId, { scope: 'bank' });
 
-  const currentCash = (opening.cash || 0) + movements.net;
-  const currentBank = opening.bank || 0;
+  const currentCash = (opening.cash || 0) + cash.net;
+  const currentBank = (opening.bank || 0) + bank.net;
 
   return {
-    start_date: opening.start_date,
+    start_date: opening.cash_start_date || opening.start_date,
+    cash_start_date: opening.cash_start_date,
     opening_cash: opening.cash || 0,
     opening_bank: opening.bank || 0,
-    income: movements.income,
-    expense: movements.expense,
+    income: cash.income,
+    expense: cash.expense,
+    bank_income: bank.income,
+    bank_expense: bank.expense,
     current_cash: currentCash,
     current_bank: currentBank,
     current_total: currentCash + currentBank,
   };
 }
 
+/** Делит балансы контрагентов: положительные — долг, отрицательные — переплата/аванс */
+function splitBalances(rows) {
+  let positive = 0;
+  let negative = 0;
+  let positiveCount = 0;
+  let negativeCount = 0;
+  for (const r of rows || []) {
+    const b = Number(r.balance) || 0;
+    if (b > 0.005) { positive += b; positiveCount += 1; }
+    else if (b < -0.005) { negative += -b; negativeCount += 1; }
+  }
+  return { positive, negative, positiveCount, negativeCount };
+}
+
 export function getBusinessBalanceSummary(branchId = DEFAULT_BRANCH_ID) {
   const opening = getConfirmedOpeningTotals(branchId);
   const stockRows = getStockReport(branchId, null, false);
   const stockValue = stockRows.reduce((s, r) => s + (r.total || 0), 0);
-  const debtors = getDebtorsReport(branchId, true, true);
-  const creditors = getCreditorsReport(branchId, true, true);
+  const debtors = splitBalances(getDebtorsReport(branchId, true, true).rows);
+  const creditors = splitBalances(getCreditorsReport(branchId, true, true).rows);
   const money = getMoneyBalances(branchId);
 
   return {
@@ -68,17 +91,28 @@ export function getBusinessBalanceSummary(branchId = DEFAULT_BRANCH_ID) {
       opening_doc_value: opening.stock_value,
     },
     debtors: {
-      total: debtors.total_balance,
+      // Клиенты должны нам (только положительные балансы — как отчёт «Задолженности»)
+      total: debtors.positive,
+      count: debtors.positiveCount,
+      // Переплаты клиентов (в т.ч. эквайринг без документов расхода) — это наш долг им
+      overpaid: debtors.negative,
+      overpaid_count: debtors.negativeCount,
       opening_from_docs: opening.debtors,
-      count: debtors.count,
     },
     creditors: {
-      total: creditors.total_balance,
+      // Мы должны поставщикам
+      total: creditors.positive,
+      count: creditors.positiveCount,
+      // Предоплаты поставщикам — их долг нам
+      prepaid: creditors.negative,
+      prepaid_count: creditors.negativeCount,
       opening_from_docs: opening.creditors,
-      count: creditors.count,
     },
     money,
-    net_position: stockValue + debtors.total_balance - creditors.total_balance + money.current_total,
+    net_position: stockValue
+      + debtors.positive - debtors.negative
+      - creditors.positive + creditors.negative
+      + money.current_total,
   };
 }
 

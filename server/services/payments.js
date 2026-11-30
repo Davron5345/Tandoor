@@ -35,6 +35,7 @@ function branchPaymentFilterSql(alias = '') {
   return `(${col}branch_id = ? OR (${col}branch_id IS NULL AND ? = ?))`;
 }
 
+/** Наличные обороты кассы (без банковских операций), начиная с даты НС кассы */
 function sumPaymentsForRange(branchId, { beforeDate = null, onDate = null } = {}) {
   const opening = getConfirmedOpeningTotals(branchId);
   const params = [
@@ -52,8 +53,8 @@ function sumPaymentsForRange(branchId, { beforeDate = null, onDate = null } = {}
     dateSql = ' AND date = ?';
     params.push(onDate);
   }
-  if (opening.start_date && (beforeDate || onDate)) {
-    const rangeStart = opening.start_date;
+  if (opening.cash_start_date && (beforeDate || onDate)) {
+    const rangeStart = opening.cash_start_date;
     const rangeEnd = beforeDate || onDate;
     if (!rangeEnd || rangeEnd > rangeStart) {
       dateSql += ' AND date >= ?';
@@ -67,6 +68,7 @@ function sumPaymentsForRange(branchId, { beforeDate = null, onDate = null } = {}
       COALESCE(SUM(CASE WHEN type IN (${EXPENSE_TYPES.map(() => '?').join(',')}) THEN amount ELSE 0 END), 0) as expense
      FROM payments
      WHERE ${branchPaymentFilterSql()}
+       AND bank_account_id IS NULL
      ${dateSql}`,
     params,
   );

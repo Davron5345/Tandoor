@@ -108,3 +108,65 @@ test('opening balance document affects reports and money balances', async () => 
   assert.equal(summary.money.current_total, 1500000);
   assert.ok(summary.stock.value >= 10000);
 });
+
+test('money cards split cash and bank; debts split into owed and overpaid', async () => {
+  const { createCounterparty } = await import('../services/counterparties.js');
+  const { getBusinessBalanceSummary, getMoneyBalances } = await import('../openingBalance.js');
+  const { createOpeningBalanceDocument, confirmOpeningBalanceDocument } = await import('../services/openingBalanceDocuments.js');
+  const { createBankAccount } = await import('../services/bankAccounts.js');
+  const { getCashShiftSummary } = await import('../services/payments.js');
+  const { createBranch } = await import('../branches.js');
+  const svc = await import('../services.js');
+
+  const branch = createBranch({ name: 'Филиал сальдо' });
+  const bid = branch.id;
+  const bankAcc = createBankAccount({ name: 'Р/с', account_number: '20208000900000000001', currency: 'UZS' }, bid);
+  const supplier = createCounterparty({ name: 'Поставщик С', type: 'supplier' }, bid);
+  const prepaid = createCounterparty({ name: 'Поставщик аванс', type: 'supplier' }, bid);
+  const client = createCounterparty({ name: 'Клиент переплата', type: 'client' }, bid);
+
+  // Ранний НС только с долгом поставщику — не должен задавать начало учёта кассы
+  const debtDoc = createOpeningBalanceDocument({
+    date: '2026-03-01',
+    lines: [{ line_type: 'creditor', counterparty_id: supplier.id, amount: 200000 }],
+  }, 'test-user', bid);
+  confirmOpeningBalanceDocument(debtDoc.id, 'test-user', bid);
+
+  const moneyDoc = createOpeningBalanceDocument({
+    date: '2026-04-01',
+    lines: [
+      { line_type: 'cash', amount: 100000 },
+      { line_type: 'bank', amount: 1000000, bank_account_id: bankAcc.id },
+    ],
+  }, 'test-user', bid);
+  confirmOpeningBalanceDocument(moneyDoc.id, 'test-user', bid);
+
+  const pay = (data) => svc.createPayment(data, 'test-user', bid, 'admin');
+  // Наличные до НС кассы — не учитываются
+  pay({ type: 'other_income', amount: 5000, date: '2026-03-15', comment: 'до НС кассы' });
+  // Наличные после НС кассы
+  pay({ type: 'other_income', amount: 20000, date: '2026-04-02' });
+  pay({ type: 'other_expense', amount: 7000, date: '2026-04-03' });
+  // Банк: оплата поставщику и эквайринг-приход от клиента без расхода
+  pay({ type: 'supplier_payment', amount: 300000, date: '2026-04-02', bank_account_id: bankAcc.id, counterparty_id: prepaid.id });
+  pay({ type: 'customer_income', amount: 50000, date: '2026-04-02', bank_account_id: bankAcc.id, counterparty_id: client.id });
+
+  const money = getMoneyBalances(bid);
+  assert.equal(money.cash_start_date, '2026-04-01');
+  assert.equal(money.current_cash, 100000 + 20000 - 7000);
+  assert.equal(money.current_bank, 1000000 - 300000 + 50000);
+
+  const shift = getCashShiftSummary(bid, '2026-04-03');
+  assert.equal(shift.opening_balance, 100000 + 20000);
+  assert.equal(shift.closing_balance, 113000);
+
+  const summary = getBusinessBalanceSummary(bid);
+  assert.equal(summary.debtors.total, 0);
+  assert.equal(summary.debtors.overpaid, 50000);
+  assert.equal(summary.creditors.total, 200000);
+  assert.equal(summary.creditors.prepaid, 300000);
+  assert.equal(
+    summary.net_position,
+    summary.stock.value - 50000 - 200000 + 300000 + money.current_total,
+  );
+});

@@ -516,6 +516,15 @@ export function getConfirmedOpeningTotals(branchId = DEFAULT_BRANCH_ID) {
     WHERE d.type = 'opening_balance' AND d.status = 'confirmed' AND d.branch_id = ?
   `, [branchId])?.d || null;
 
+  const lineStartDate = (lineType) => queryOne(`
+    SELECT MIN(d.date) as d FROM documents d
+    WHERE d.type = 'opening_balance' AND d.status = 'confirmed' AND d.branch_id = ?
+      AND EXISTS (
+        SELECT 1 FROM opening_balance_lines obl
+        WHERE obl.document_id = d.id AND obl.line_type = ?
+      )
+  `, [branchId, lineType])?.d || null;
+
   return {
     stock_value: row?.stock_value || 0,
     debtors: row?.debtors || 0,
@@ -524,6 +533,8 @@ export function getConfirmedOpeningTotals(branchId = DEFAULT_BRANCH_ID) {
     bank: row?.bank || 0,
     bank_by_account: bankByAccount,
     start_date: startDate,
+    /** Начало учёта кассы — самый ранний проведённый НС со строкой «касса» */
+    cash_start_date: lineStartDate('cash'),
   };
 }
 
