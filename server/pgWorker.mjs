@@ -100,6 +100,7 @@ async function ensureBootstrap() {
   await execRaw('ALTER TABLE payments ADD COLUMN IF NOT EXISTS liable_user_id TEXT');
   await execRaw('ALTER TABLE payments ADD COLUMN IF NOT EXISTS liable_department_id TEXT');
   await execRaw('ALTER TABLE payments ADD COLUMN IF NOT EXISTS ai_recognized INTEGER DEFAULT 0');
+  await execRaw('ALTER TABLE payments ADD COLUMN IF NOT EXISTS counter_branch_id TEXT');
   await execRaw('ALTER TABLE opening_balance_lines ADD COLUMN IF NOT EXISTS bank_account_id TEXT');
   await execRaw("ALTER TABLE opening_balance_lines ADD COLUMN IF NOT EXISTS balance_mode TEXT DEFAULT 'add'");
   await execRaw('ALTER TABLE opening_balance_lines ADD COLUMN IF NOT EXISTS target_amount DOUBLE PRECISION');

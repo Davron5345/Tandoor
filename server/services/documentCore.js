@@ -15,6 +15,7 @@ import { syncSupplierPriceListFromPrihod } from './supplierPrices.js';
 import { allocateExtraCosts } from '../documentExtraCosts.js';
 import { addDocumentHistory } from '../documentSnapshot.js';
 import { applyInventoryStock } from './documentInventory.js';
+import { allocateRazdelkaCost } from './documentRazdelka.js';
 
 const { queryAll, queryOne, run } = db;
 
@@ -75,9 +76,11 @@ export function updateStock(documentId, reverse = false) {
     const inputItems = items.filter((i) => (i.item_role || 'input') === 'input');
     const outputItems = items.filter((i) => i.item_role === 'output');
 
+    let issuedTotal = 0;
     for (const item of inputItems) {
       if (!reverse) {
         const issued = issueDepartmentStock(fromDept, item.product_id, item.quantity, variantId(item));
+        issuedTotal += Number(issued.totalCost) || 0;
         run(
           'UPDATE document_items SET unit_cost = ?, cost_amount = ? WHERE id = ?',
           [issued.unitCost, issued.totalCost, item.id],
@@ -90,8 +93,23 @@ export function updateStock(documentId, reverse = false) {
       afterVariantStockChange(variantId(item), item.product_id, branchId);
       syncBranchStockFromDepartments(branchId, item.product_id);
     }
+    // Проведение: себестоимость выхода = фактически списанное сырьё (не цена из черновика)
+    if (!reverse) {
+      const { unitCosts } = allocateRazdelkaCost(issuedTotal, outputItems, branchId);
+      outputItems.forEach((item, idx) => {
+        const unitCost = unitCosts[idx];
+        const qty = Number(item.quantity) || 0;
+        item.price = unitCost;
+        run(
+          'UPDATE document_items SET price = ?, amount = ?, unit_cost = ?, cost_amount = ? WHERE id = ?',
+          [Math.round(unitCost * 10000) / 10000, Math.round(qty * unitCost * 100) / 100,
+            unitCost, Math.round(qty * unitCost * 100) / 100, item.id],
+        );
+      });
+      run('UPDATE documents SET total_amount = ? WHERE id = ?', [Math.round(issuedTotal * 100) / 100, documentId]);
+    }
     for (const item of outputItems) {
-      const unitCost = item.price || 0;
+      const unitCost = Number(item.unit_cost) > 0 && reverse ? Number(item.unit_cost) : (item.price || 0);
       if (!reverse) {
         receiveDepartmentStock(toDept, item.product_id, item.quantity, unitCost, variantId(item));
       } else {

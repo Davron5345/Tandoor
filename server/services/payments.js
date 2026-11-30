@@ -384,9 +384,9 @@ export function createPayment(data, userId = null, branchId = DEFAULT_BRANCH_ID,
     INSERT INTO payments (
       id, number, type, counterparty_id, document_id, amount, date, comment,
       created_by, branch_id, article_id, external_ref, import_batch_id, contract_id, firm_id,
-      bank_account_id, liable_user_id, liable_department_id, ai_recognized
+      bank_account_id, liable_user_id, liable_department_id, ai_recognized, counter_branch_id
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `, [
     id, number, data.type, data.counterparty_id || linkedDoc?.counterparty_id || null, data.document_id || null,
     data.amount, data.date, data.comment || '', userId, payBranchId, data.article_id || null,
@@ -395,6 +395,7 @@ export function createPayment(data, userId = null, branchId = DEFAULT_BRANCH_ID,
     data.liable_user_id || linkedDoc?.liable_user_id || null,
     data.liable_department_id || linkedDoc?.liable_department_id || null,
     aiRecognized,
+    data.counter_branch_id || null,
   ]);
 
   return queryOne(`
@@ -432,6 +433,14 @@ export function updatePayment(id, data, branchId = DEFAULT_BRANCH_ID, userRole =
     }
   }
   assertPeriodOpen(existing.branch_id || branchId, existing.date, newDate);
+  if (existing.counter_branch_id) {
+    const amountChanged = data.amount !== undefined
+      && Math.abs((Number(data.amount) || 0) - (Number(existing.amount) || 0)) > 0.005;
+    const typeChanged = data.type && data.type !== existing.type;
+    if (amountChanged || typeChanged || newDate !== existing.date) {
+      throw new Error('Это расчёт между филиалами: сумму, тип и дату менять нельзя. Удалите операцию (удалится у обоих филиалов) и проведите заново.');
+    }
+  }
 
   const counterpartyId = data.counterparty_id !== undefined
     ? data.counterparty_id
@@ -507,10 +516,23 @@ export function deletePayment(id, userRole = null, branchId = DEFAULT_BRANCH_ID)
   assertPaymentBranchAccess(existing.branch_id || DEFAULT_BRANCH_ID, branchId);
   assertPaymentShiftAccess(userRole, existing.date);
   assertPeriodOpen(existing.branch_id || branchId, existing.date);
+  const pair = interBranchPair(existing);
+  if (pair) assertPeriodOpen(pair.branch_id, pair.date);
   transaction(() => {
     revertPayrollPayouts(id);
     run('DELETE FROM payments WHERE id = ?', [id]);
+    // Расчёт между филиалами — две операции; удаляем вторую половину
+    if (pair) run('DELETE FROM payments WHERE id = ?', [pair.id]);
   });
+}
+
+/** Вторая половина расчёта между филиалами (тот же external_ref `ib:…`). */
+function interBranchPair(payment) {
+  if (!payment?.counter_branch_id || !String(payment.external_ref || '').startsWith('ib:')) return null;
+  return queryOne(
+    'SELECT * FROM payments WHERE external_ref = ? AND id <> ?',
+    [payment.external_ref, payment.id],
+  );
 }
 
 /** Удалить все банковские операции за дату (выписка-день), опционально по счёту. */
@@ -533,7 +555,8 @@ export function deletePaymentsByDate(
   }
   const rows = queryAll(
     `SELECT id FROM payments
-     WHERE date = ? AND (branch_id = ? OR (branch_id IS NULL AND ? = ?))${accountSql}`,
+     WHERE date = ? AND (branch_id = ? OR (branch_id IS NULL AND ? = ?))${accountSql}
+       AND counter_branch_id IS NULL`,
     params,
   );
   if (!rows.length) {
@@ -543,7 +566,8 @@ export function deletePaymentsByDate(
   for (const row of rows) revertPayrollPayouts(row.id);
   run(
     `DELETE FROM payments
-     WHERE date = ? AND (branch_id = ? OR (branch_id IS NULL AND ? = ?))${accountSql}`,
+     WHERE date = ? AND (branch_id = ? OR (branch_id IS NULL AND ? = ?))${accountSql}
+       AND counter_branch_id IS NULL`,
     params,
   );
   return {

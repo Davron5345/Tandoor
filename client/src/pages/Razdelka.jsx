@@ -20,12 +20,17 @@ import {
 import {
   encodeProductPick,
   resolvePickFromProducts,
-  getPickPrice,
   getPickStock,
   getPickDisplayName,
 } from '../utils/productVariants';
 
 const emptyLine = { product_id: '', variant_id: null, price: 0, outputs: {} };
+
+/** Себестоимость сырья для предпросмотра: средняя отдела (не розничная цена справочника). */
+function getPickCost(product, variant = null) {
+  const avg = variant ? variant.avg_cost : product?.avg_cost;
+  return Number(avg) > 0 ? Number(avg) : 0;
+}
 
 function colLineKey(col) {
   return encodeProductPick(col.product_id, col.variant_id);
@@ -61,7 +66,7 @@ function calcRazdelkaPricing(inputItems, resolveProduct, outputColumns, { draft 
     if (!item.product_id) continue;
     const product = resolveProduct(item);
     if (!product) continue;
-    const unitPrice = Number(item.price) || Number(product.price) || 0;
+    const unitPrice = Number(item.price) || getPickCost(product, product.pickVariant) || 0;
     const rowWeight = getProcessedWeight(item, outputColumns);
     const basisWeight = rowWeight > 0
       ? rowWeight
@@ -81,20 +86,35 @@ function calcRazdelkaPricing(inputItems, resolveProduct, outputColumns, { draft 
   const sellableWeight = outputColumns
     .filter((col) => !col.is_waste)
     .reduce((s, col) => s + (outputTotals[colLineKey(col)] || 0), 0);
-  const unitPrice = sellableWeight > 0 ? inputTotal / sellableWeight : 0;
+
+  // Как на сервере (allocateRazdelkaCost): по стоимости продаж (кол-во × цена справочника),
+  // если цена есть у всех продаваемых позиций; иначе поровну на кг
+  const sellableCols = outputColumns.filter((col) => !col.is_waste && (outputTotals[colLineKey(col)] || 0) > 0);
+  const bySalesValue = sellableCols.length > 0 && sellableCols.every((col) => Number(col.catalog_price) > 0);
+  const weightOf = (col) => {
+    const qty = outputTotals[colLineKey(col)] || 0;
+    if (col.is_waste || qty <= 0) return 0;
+    return bySalesValue ? qty * Number(col.catalog_price) : qty;
+  };
+  const weightSum = outputColumns.reduce((s, col) => s + weightOf(col), 0);
 
   const outputAmounts = {};
+  const outputUnitPrices = {};
   outputColumns.forEach((col) => {
     const key = colLineKey(col);
     const qty = outputTotals[key] || 0;
-    outputAmounts[key] = col.is_waste ? 0 : qty * unitPrice;
+    const amount = weightSum > 0 ? (inputTotal * weightOf(col)) / weightSum : 0;
+    outputAmounts[key] = amount;
+    outputUnitPrices[key] = qty > 0 ? amount / qty : 0;
   });
+  const unitPrice = sellableWeight > 0 ? inputTotal / sellableWeight : 0;
 
   return {
     inputTotal,
     unitPrice,
     outputTotals,
     outputAmounts,
+    outputUnitPrices,
     sellableWeight,
   };
 }
@@ -223,7 +243,8 @@ export default function Razdelka() {
       ...product,
       name: getPickDisplayName(product, variant),
       stock: getPickStock(product, variant),
-      price: getPickPrice(product, variant),
+      price: getPickCost(product, variant),
+      pickVariant: variant,
     };
   }, [departmentCatalog]);
 
@@ -368,7 +389,7 @@ export default function Razdelka() {
       ...input_items[idx],
       product_id: resolved.productId,
       variant_id: resolved.variantId,
-      price: getPickPrice(resolved.product, resolved.variant),
+      price: getPickCost(resolved.product, resolved.variant),
     };
     const match = calculations.find(
       (c) => c.source_product_id === resolved.productId
@@ -523,7 +544,7 @@ export default function Razdelka() {
             product_id: i.product_id,
             variant_id: i.variant_id || null,
             quantity: resolveInputQuantity(i),
-            price: i.price || getPickPrice(product, variant) || 0,
+            price: i.price || getPickCost(product, variant) || 0,
             outputs: i.outputs || {},
           };
         }),
@@ -843,7 +864,7 @@ export default function Razdelka() {
                               />
                               {!col.is_waste && pricing.sellableWeight > 0 && (item.outputs?.[lineKey] || 0) > 0 && (
                                 <span className="razdelka-weight-amount">
-                                  {formatMoney((Number(item.outputs?.[lineKey]) || 0) * pricing.unitPrice)}
+                                  {formatMoney((Number(item.outputs?.[lineKey]) || 0) * (pricing.outputUnitPrices[lineKey] || 0))}
                                 </span>
                               )}
                               {col.is_waste && (item.outputs?.[lineKey] || 0) > 0 && (

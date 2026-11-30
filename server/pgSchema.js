@@ -474,7 +474,8 @@ CREATE TABLE IF NOT EXISTS payments (
   bank_account_id TEXT,
   liable_user_id TEXT,
   liable_department_id TEXT,
-  ai_recognized INTEGER DEFAULT 0
+  ai_recognized INTEGER DEFAULT 0,
+  counter_branch_id TEXT
 );
 
 CREATE TABLE IF NOT EXISTS payroll_employees (

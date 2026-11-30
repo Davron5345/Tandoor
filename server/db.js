@@ -940,6 +940,10 @@ function migratePaymentAiRecognized() {
   if (!cols.includes('ai_recognized')) {
     run('ALTER TABLE payments ADD COLUMN ai_recognized INTEGER DEFAULT 0');
   }
+  // Расчёты между филиалами: филиал-контрагент операции (не P&L)
+  if (!cols.includes('counter_branch_id')) {
+    run('ALTER TABLE payments ADD COLUMN counter_branch_id TEXT');
+  }
 }
 
 function migrateCounterpartyFirms() {

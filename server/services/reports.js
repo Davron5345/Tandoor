@@ -1057,6 +1057,7 @@ export function getPnLReport(branchId = DEFAULT_BRANCH_ID, dateFrom = null, date
       AND (ca.code IS NULL OR ca.code != ?)
       AND NOT ${counterpartySettlementSql('client')}
       AND NOT EXISTS (SELECT 1 FROM payroll_ledger pl WHERE pl.payment_id = p.id)
+      AND p.counter_branch_id IS NULL
     GROUP BY ca.id, ca.code, ca.name
     ORDER BY amount DESC, ca.name ASC
   `, [...payParams, PURCHASE_ARTICLE_CODE]);
@@ -1069,6 +1070,7 @@ export function getPnLReport(branchId = DEFAULT_BRANCH_ID, dateFrom = null, date
     ${payDateFilter}
       AND NOT ${counterpartySettlementSql('supplier')}
       AND NOT ${SALES_ARTICLE_SQL}
+      AND p.counter_branch_id IS NULL
     GROUP BY ca.id, ca.code, ca.name
     ORDER BY amount DESC, ca.name ASC
   `, payParams);

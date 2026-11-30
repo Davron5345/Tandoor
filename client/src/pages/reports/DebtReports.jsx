@@ -6,7 +6,10 @@ import {
   useState,
 } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { api, formatDate, formatMoney } from '../../api';
+import { api, formatDate, formatMoney, formatPriceInput, parsePriceInput } from '../../api';
+import { useAuth } from '../../AuthContext';
+import Modal, { ModalCancelButton, useToast } from '../../components/Modal';
+import { todayLocalIso } from '../../utils/date';
 import { useBranch } from '../../BranchContext';
 import BranchChip from '../../components/BranchChip';
 import { textMatchesSearch } from '../../utils/searchNormalize';
@@ -349,6 +352,207 @@ export function LiableDebtReport() {
   );
 }
 
+/** Расчёты с другими филиалами: перемещения по себестоимости и оплаты между филиалами. */
+export function InterBranchReport() {
+  const [report, setReport] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [payForm, setPayForm] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const { branchId, branchName } = useBranch();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const { show, Toast } = useToast();
+
+  const load = useCallback(() => {
+    setLoading(true);
+    setLoadError('');
+    return api.getInterBranchReport()
+      .then(setReport)
+      .catch((e) => {
+        setLoadError(e.message || 'Не удалось загрузить отчёт');
+        setReport({ rows: [], receivable: 0, payable: 0 });
+      })
+      .finally(() => setLoading(false));
+  }, [branchId]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const rows = report?.rows || [];
+
+  const openPay = (row) => {
+    // balance > 0 — филиал должен нам: платит он; < 0 — платим мы
+    const theyPay = row.balance > 0;
+    setPayForm({
+      row,
+      theyPay,
+      amount: Math.abs(row.balance) > 0.005 ? Math.abs(row.balance) : '',
+      date: todayLocalIso(),
+      comment: '',
+    });
+  };
+
+  const savePay = async () => {
+    const amount = Number(payForm.amount) || 0;
+    if (amount <= 0) return;
+    setSaving(true);
+    try {
+      await api.createInterBranchSettlement({
+        payer_branch_id: payForm.theyPay ? payForm.row.branch_id : branchId,
+        receiver_branch_id: payForm.theyPay ? branchId : payForm.row.branch_id,
+        amount,
+        date: payForm.date,
+        comment: payForm.comment,
+      });
+      setPayForm(null);
+      show('Оплата между филиалами записана в кассу обоих филиалов', 'success');
+      await load();
+    } catch (e) {
+      show(e.message, 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="debt-report-page">
+      <div className="stock-report-top">
+        <div className="stock-report-kpi">
+          <div className="stat-card stock-kpi-card debt-kpi-total debt-kpi-debtors">
+            <span className="label">Филиалы должны нам</span>
+            <span className="value">{formatMoney(report?.receivable || 0)}</span>
+          </div>
+          <div className="stat-card stock-kpi-card debt-kpi-total debt-kpi-creditors">
+            <span className="label">Мы должны филиалам</span>
+            <span className="value">{formatMoney(report?.payable || 0)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="card debt-report-table-card">
+        {loadError && <div className="alert alert-error" style={{ margin: '12px 16px 0' }}>{loadError}</div>}
+        <div className="card-header debt-report-table-head">
+          <strong>Расчёты с филиалами — перемещения по себестоимости</strong>
+          <span className="report-meta">{loading ? 'Загрузка…' : `${rows.length} филиалов`}</span>
+        </div>
+        <div className="table-wrap">
+          <table className="debt-report-table">
+            <thead>
+              <tr>
+                <th className="col-index">№</th>
+                <th>Филиал</th>
+                <th className="col-num">Отправили</th>
+                <th className="col-num">Получили</th>
+                <th className="col-num">Мы заплатили</th>
+                <th className="col-num">Нам заплатили</th>
+                <th className="col-num">Сальдо</th>
+                {isAdmin && <th />}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr key={row.branch_id}>
+                  <td className="col-index">{index + 1}</td>
+                  <td className="debt-name-cell">
+                    <strong>{row.branch_name}</strong>
+                    <span className="muted">
+                      {' · '}
+                      {row.balance > 0.005 ? 'должен нам' : row.balance < -0.005 ? 'мы должны' : 'рассчитались'}
+                    </span>
+                  </td>
+                  <td className="col-num">{formatMoney(row.sent)}</td>
+                  <td className="col-num">{formatMoney(row.received)}</td>
+                  <td className="col-num muted">{formatMoney(row.paid)}</td>
+                  <td className="col-num muted">{formatMoney(row.got)}</td>
+                  <td className={`col-num strong ${row.balance >= 0 ? 'debt-balance-debtors' : 'debt-balance-creditors'}`}>
+                    {formatMoney(row.balance)}
+                  </td>
+                  {isAdmin && (
+                    <td className="col-num">
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => openPay(row)}>
+                        Оплата
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+              {(loading || !report) && (
+                <tr><td colSpan={isAdmin ? 8 : 7} className="empty">Загрузка…</td></tr>
+              )}
+              {report && !loading && rows.length === 0 && (
+                <tr>
+                  <td colSpan={isAdmin ? 8 : 7} className="empty debt-report-empty">
+                    <span className="debt-empty-title">Расчётов с филиалами нет</span>
+                    <span className="debt-empty-hint">
+                      Появятся после проведённого перемещения в другой филиал: отправитель получает требование,
+                      получатель — долг по себестоимости товара.
+                    </span>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {payForm && (
+        <Modal
+          title="Оплата между филиалами"
+          onClose={() => setPayForm(null)}
+          className="modal-recon-mark"
+          footer={(
+            <>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={savePay}
+                disabled={saving || !(Number(payForm.amount) > 0) || !payForm.date}
+              >
+                {saving ? 'Сохранение…' : 'Провести'}
+              </button>
+              <ModalCancelButton />
+            </>
+          )}
+        >
+          <div className="recon-mark-form">
+            <label className="form-group">
+              Кто платит
+              <select
+                value={payForm.theyPay ? 'they' : 'we'}
+                onChange={(e) => setPayForm({ ...payForm, theyPay: e.target.value === 'they' })}
+              >
+                <option value="they">{payForm.row.branch_name} → {branchName}</option>
+                <option value="we">{branchName} → {payForm.row.branch_name}</option>
+              </select>
+            </label>
+            <label className="form-group">
+              Сумма
+              <input
+                type="text"
+                inputMode="decimal"
+                value={formatPriceInput(payForm.amount)}
+                onChange={(e) => setPayForm({ ...payForm, amount: parsePriceInput(e.target.value) ?? '' })}
+              />
+            </label>
+            <label className="form-group">
+              Дата
+              <input type="date" value={payForm.date} onChange={(e) => setPayForm({ ...payForm, date: e.target.value })} />
+            </label>
+            <label className="form-group">
+              Комментарий
+              <input value={payForm.comment} onChange={(e) => setPayForm({ ...payForm, comment: e.target.value })} />
+            </label>
+            <span className="report-meta">
+              В кассе плательщика — прочий расход, у получателя — прочий приход. В P&amp;L не попадает.
+            </span>
+          </div>
+        </Modal>
+      )}
+      {Toast}
+    </div>
+  );
+}
+
 export function DebtsReportShell() {
   const { branchName } = useBranch();
 
@@ -380,6 +584,13 @@ export function DebtsReportShell() {
             className={({ isActive }) => `debt-kind-tab debt-kind-tab-debtors${isActive ? ' active' : ''}`}
           >
             Сотрудники
+          </NavLink>
+          <NavLink
+            to="/reports/debts/branches"
+            end
+            className={({ isActive }) => `debt-kind-tab debt-kind-tab-creditors${isActive ? ' active' : ''}`}
+          >
+            Филиалы
           </NavLink>
         </nav>
       </div>

@@ -2,6 +2,7 @@ import db from './db.js';
 import { DEFAULT_BRANCH_ID } from './branches.js';
 import { getDebtorsReport, getCreditorsReport, getStockReport } from './services/reports.js';
 import { getConfirmedOpeningTotals } from './services/openingBalanceDocuments.js';
+import { getInterBranchBalances } from './services/interBranch.js';
 
 const { queryOne, run } = db;
 
@@ -87,6 +88,8 @@ export function getBusinessBalanceSummary(branchId = DEFAULT_BRANCH_ID) {
     'SELECT COALESCE(SUM(CASE WHEN balance > 0 THEN balance ELSE 0 END), 0) as v FROM payroll_employees WHERE branch_id = ?',
     [branchId],
   )?.v) || 0;
+  // Расчёты с другими филиалами (каждый филиал — отдельная фирма)
+  const interBranch = getInterBranchBalances(branchId);
 
   return {
     opening_document_totals: opening,
@@ -115,7 +118,12 @@ export function getBusinessBalanceSummary(branchId = DEFAULT_BRANCH_ID) {
     },
     money,
     payroll_debt: payrollDebt,
+    branches: {
+      receivable: interBranch.receivable,
+      payable: interBranch.payable,
+    },
     net_position: stockValue
+      + interBranch.receivable - interBranch.payable
       + debtors.positive - debtors.negative
       - creditors.positive + creditors.negative
       - payrollDebt

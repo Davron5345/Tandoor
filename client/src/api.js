@@ -187,6 +187,11 @@ export const api = {
     const q = new URLSearchParams(params).toString();
     return request(`/reports/creditors${q ? `?${q}` : ''}`);
   },
+  getInterBranchReport: () => request('/reports/inter-branch'),
+  createInterBranchSettlement: (data) => request('/inter-branch/settlements', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
   getLiableDebtsReport: (params = {}) => {
     const q = new URLSearchParams(params).toString();
     return request(`/reports/liable-debts${q ? `?${q}` : ''}`);

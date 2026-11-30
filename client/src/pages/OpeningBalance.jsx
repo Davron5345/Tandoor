@@ -1113,6 +1113,9 @@ export default function OpeningBalance() {
                 {(summary.debtors?.overpaid || 0) > 0 && (
                   <span className="stock-kpi-hint">переплаты клиентов {formatMoney(summary.debtors.overpaid)}</span>
                 )}
+                {(summary.branches?.receivable || 0) > 0 && (
+                  <span className="stock-kpi-hint">+ филиалы должны {formatMoney(summary.branches.receivable)}</span>
+                )}
               </div>
               <div className="stat-card debt-kpi-creditors">
                 <span className="label">Кредиторская задолженность</span>
@@ -1122,6 +1125,9 @@ export default function OpeningBalance() {
                 )}
                 {(summary.payroll_debt || 0) > 0 && (
                   <span className="stock-kpi-hint">+ долг по зарплате {formatMoney(summary.payroll_debt)}</span>
+                )}
+                {(summary.branches?.payable || 0) > 0 && (
+                  <span className="stock-kpi-hint">+ долг филиалам {formatMoney(summary.branches.payable)}</span>
                 )}
               </div>
               <div className="stat-card">

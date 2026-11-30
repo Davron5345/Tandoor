@@ -1147,7 +1147,7 @@ export function createDocument(data, userId = null, branchId = DEFAULT_BRANCH_ID
     const fromDept = data.from_department_id || null;
     const toDept = data.to_department_id || null;
     const outputItems = buildRazdelkaOutputItemsFromInput(inputItems, calculationId, docBranchId);
-    const enrichedInputs = enrichRazdelkaItemPrices(inputItems, fromDept, docBranchId);
+    const enrichedInputs = enrichRazdelkaItemPrices(inputItems, fromDept);
     const enrichedOutputs = prepareRazdelkaOutputs(inputItems, outputItems, fromDept, docBranchId);
 
     validateRazdelka(docBranchId, fromDept, toDept, enrichedInputs, false, [], true);
@@ -1375,7 +1375,7 @@ function updateDocumentImpl(id, data, userId, branchId) {
     const fromDept = data.from_department_id ?? existingDoc.from_department_id ?? null;
     const toDept = data.to_department_id ?? existingDoc.to_department_id ?? null;
     const outputItems = buildRazdelkaOutputItemsFromInput(inputItems, calculationId, docBranchId);
-    const enrichedInputs = enrichRazdelkaItemPrices(inputItems, fromDept, docBranchId);
+    const enrichedInputs = enrichRazdelkaItemPrices(inputItems, fromDept);
     const enrichedOutputs = prepareRazdelkaOutputs(inputItems, outputItems, fromDept, docBranchId);
     const wasConfirmed = existingDoc.status === 'confirmed';
     const willConfirm = data.status === 'confirmed' || (wasConfirmed && data.status !== 'draft');

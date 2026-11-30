@@ -126,20 +126,53 @@ export function buildRazdelkaOutputItemsFromInput(inputItems, calculationId, bra
   return outputs;
 }
 
-export function enrichRazdelkaItemPrices(items, fromDepartmentId = null, branchId = DEFAULT_BRANCH_ID) {
+/**
+ * Цена сырья в черновике — только предпросмотр: средняя себестоимость отдела-источника.
+ * Розничную цену справочника не подставляем (раньше раздувала склад). При проведении
+ * себестоимость выхода всё равно пересчитывается из фактического списания (`allocateRazdelkaCost`).
+ */
+export function enrichRazdelkaItemPrices(items, fromDepartmentId = null) {
   return items.map((item) => {
     if (item.price != null && item.price > 0) return item;
-    if (fromDepartmentId) {
-      const avgCost = getDepartmentAvgCost(fromDepartmentId, item.product_id, item.variant_id || null);
-      if (avgCost > 0) return { ...item, price: avgCost };
-    }
-    const price = getEffectiveProductPrice(item.product_id, branchId, item.variant_id || null);
-    return { ...item, price };
+    const avgCost = fromDepartmentId
+      ? getDepartmentAvgCost(fromDepartmentId, item.product_id, item.variant_id || null)
+      : 0;
+    return { ...item, price: avgCost > 0 ? avgCost : 0 };
   });
 }
 
+/**
+ * Распределение себестоимости сырья на выход разделки (совместные продукты).
+ * Если у всех продаваемых позиций есть цена справочника — пропорционально стоимости продаж
+ * (кол-во × цена): вырезка дороже костей. Иначе — поровну на кг/ед. Отход (is_waste / qty 0) — 0.
+ * Возвращает себестоимость за единицу по каждой позиции выхода (в том же порядке).
+ */
+export function allocateRazdelkaCost(totalCost, outputs, branchId = DEFAULT_BRANCH_ID) {
+  const total = Math.max(0, Number(totalCost) || 0);
+  const sellable = outputs.map((o) => !o.is_waste && (Number(o.quantity) || 0) > 0);
+  const prices = outputs.map((o, i) => (sellable[i]
+    ? Number(getEffectiveProductPrice(o.product_id, branchId, o.variant_id || null)) || 0
+    : 0));
+  const bySalesValue = sellable.some(Boolean)
+    && outputs.every((o, i) => !sellable[i] || prices[i] > 0);
+  const weights = outputs.map((o, i) => {
+    if (!sellable[i]) return 0;
+    const qty = Number(o.quantity) || 0;
+    return bySalesValue ? qty * prices[i] : qty;
+  });
+  const weightSum = weights.reduce((s, w) => s + w, 0);
+  return {
+    method: bySalesValue ? 'sales_value' : 'weight',
+    unitCosts: outputs.map((o, i) => {
+      const qty = Number(o.quantity) || 0;
+      if (!sellable[i] || weightSum <= 0 || qty <= 0) return 0;
+      return (total * weights[i]) / weightSum / qty;
+    }),
+  };
+}
+
 export function prepareRazdelkaOutputs(inputItems, outputItems, fromDepartmentId = null, branchId = DEFAULT_BRANCH_ID) {
-  const enrichedInputs = enrichRazdelkaItemPrices(inputItems, fromDepartmentId, branchId);
+  const enrichedInputs = enrichRazdelkaItemPrices(inputItems, fromDepartmentId);
   const inputTotal = enrichedInputs.reduce((s, i) => {
     const price = Number(i.price) || 0;
     const qty = getInputProcessedWeight(i);
@@ -167,11 +200,11 @@ export function prepareRazdelkaOutputs(inputItems, outputItems, fromDepartmentId
     .filter((i) => !i.is_waste)
     .reduce((s, i) => s + i.quantity, 0);
   if (sellableWeight <= 0) throw new Error('Укажите выход без отхода');
-  const unitCost = inputTotal / sellableWeight;
+  const { unitCosts } = allocateRazdelkaCost(inputTotal, prepared, branchId);
 
-  return prepared.map((i) => ({
+  return prepared.map((i, idx) => ({
     ...i,
-    price: i.is_waste ? 0 : Math.round(unitCost * 100) / 100,
+    price: i.is_waste ? 0 : Math.round(unitCosts[idx] * 10000) / 10000,
     quantity: i.is_waste ? 0 : i.quantity,
     toza: i.is_waste ? 0 : i.quantity,
     qiymali: 0,

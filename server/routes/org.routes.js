@@ -8,6 +8,7 @@ import { reloadRoles, seedBranchRoles } from '../permissions.js';
 
 import { logAudit } from '../auditLog.js';
 import { getRevenueSource, setRevenueSource } from '../revenueSource.js';
+import { getInterBranchBalances, createInterBranchSettlement } from '../services/interBranch.js';
 
 export function registerOrgRoutes(app) {
   app.get('/api/stats', requirePermission('dashboard.view'), attachBranch, (req, res) => {
@@ -51,6 +52,31 @@ export function registerOrgRoutes(app) {
     const includeZero = req.query.include_zero === '1';
     const includeUnlinked = req.query.include_unlinked_payments !== '0';
     res.json(svc.getCreditorsReport(req.branchId, includeZero, includeUnlinked));
+  });
+
+  /** Расчёты между филиалами: перемещения по себестоимости − оплаты (`counter_branch_id`) */
+  app.get('/api/reports/inter-branch', requirePermission('reports.view'), attachBranch, (req, res) => {
+    res.json(getInterBranchBalances(req.branchId, { date_to: req.query.date_to || null }));
+  });
+
+  /** Оплата между филиалами (admin): пара кассовых операций, вне P&L */
+  app.post('/api/inter-branch/settlements', requireAdmin, (req, res) => {
+    try {
+      const result = createInterBranchSettlement(req.body || {}, req.user?.id || null);
+      logAudit(req, 'inter_branch.settlement', {
+        entity_type: 'payment',
+        entity_id: result.payer_payment?.id,
+        meta: {
+          payer_branch_id: req.body?.payer_branch_id,
+          receiver_branch_id: req.body?.receiver_branch_id,
+          amount: req.body?.amount,
+          date: req.body?.date,
+        },
+      });
+      res.json(result);
+    } catch (e) {
+      res.status(e.status || 400).json({ error: e.message });
+    }
   });
 
   app.get('/api/reports/liable-debts', requirePermission('reports.view'), attachBranch, (req, res) => {

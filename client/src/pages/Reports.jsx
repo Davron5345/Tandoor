@@ -2,7 +2,9 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { StockReport } from './reports/StockReport';
 import { StockMovementReport } from './reports/StockMovementReport';
 import { DocumentsReport } from './reports/DocumentsReport';
-import { CounterpartyDebtReport, DebtsReportShell, LiableDebtReport } from './reports/DebtReports';
+import {
+  CounterpartyDebtReport, DebtsReportShell, InterBranchReport, LiableDebtReport,
+} from './reports/DebtReports';
 import { ReconciliationReport } from './reports/ReconciliationReport';
 import { SupplierDebtMovementReport } from './reports/SupplierDebtMovementReport';
 import { PnlReport } from './reports/PnlReport';
@@ -21,6 +23,7 @@ export default function Reports() {
         <Route path="debtors" element={<CounterpartyDebtReport kind="debtors" />} />
         <Route path="creditors" element={<CounterpartyDebtReport kind="creditors" />} />
         <Route path="staff" element={<LiableDebtReport />} />
+        <Route path="branches" element={<InterBranchReport />} />
         <Route path="*" element={<Navigate to="/reports/debts/debtors" replace />} />
       </Route>
       <Route path="debtors" element={<Navigate to="/reports/debts/debtors" replace />} />
