@@ -3,6 +3,10 @@ import { DEFAULT_BRANCH_ID } from '../branches.js';
 import { syncBranchStockFromDepartments } from '../departments.js';
 import { setDepartmentStock, syncVariantCatalogStock } from '../inventoryCost.js';
 import { PURCHASE_ARTICLE_CODE } from '../cashArticleDefaults.js';
+import { getRevenueSource, getRetailClientId } from '../revenueSource.js';
+
+const SALES_ARTICLE_SQL = "(ca.code = 'inc_sales' OR p.article_id = 'ca_inc_sales')";
+const INKASSO_RE = /инкасс|inkasso/i;
 
 const { queryAll, queryOne } = db;
 
@@ -377,11 +381,13 @@ function applyReturns(rows, returnedMap, refundMap = new Map()) {
 }
 
 export function getDebtorsReport(branchId = DEFAULT_BRANCH_ID, includeZero = false, includeUnlinkedPayments = true) {
+  // В режиме «выручка по деньгам» розничный «Клиент» — это продажи, а не долг
+  const skipRetailId = getRevenueSource(branchId) === 'money' ? getRetailClientId(branchId) : null;
   const rows = applyReturns(
     getCounterpartyDebtRows(branchId, 'client', 'rashod', 'customer_income', includeUnlinkedPayments),
     returnedByCounterparty(branchId, 'return_customer'),
     includeUnlinkedPayments ? refundsByCounterparty(branchId, 'client') : new Map(),
-  );
+  ).filter((r) => !skipRetailId || r.id !== skipRetailId);
   const filtered = includeZero
     ? rows.filter((r) => r.charged > 0 || r.paid > 0 || r.returned > 0 || r.refunded > 0 || Math.abs(r.opening_balance || 0) > 0.005)
     : rows.filter((r) => r.balance > 0.005);
@@ -881,6 +887,86 @@ export function getCashArticlesReport(branchId = DEFAULT_BRANCH_ID, dateFrom = n
   };
 }
 
+/**
+ * Выручка по источникам за период (для сверки и режима «по деньгам»).
+ * Розничные продажи = «Расход» без контрагента или на «Клиента».
+ */
+export function getRevenueSourcesBreakdown(branchId = DEFAULT_BRANCH_ID, dateFrom = null, dateTo = null) {
+  const bid = branchId || DEFAULT_BRANCH_ID;
+  const source = getRevenueSource(bid);
+  const retailId = getRetailClientId(bid);
+
+  const cashParams = [...paymentsBranchFilterParams(bid)];
+  const cashDate = buildDateFilter('p.date', dateFrom, dateTo, cashParams);
+  const cashSales = Number(queryOne(`
+    SELECT COALESCE(SUM(p.amount), 0) as v
+    FROM payments p
+    LEFT JOIN cash_articles ca ON ca.id = p.article_id
+    WHERE ${paymentsBranchFilterSql('p')} AND p.type = 'other_income' AND ${SALES_ARTICLE_SQL}
+    ${cashDate}
+  `, cashParams)?.v) || 0;
+
+  let channels = [];
+  if (retailId) {
+    const acqParams = [...paymentsBranchFilterParams(bid), retailId];
+    const acqDate = buildDateFilter('p.date', dateFrom, dateTo, acqParams);
+    channels = queryAll(`
+      SELECT COALESCE(f.name, 'Без канала') as name, COALESCE(SUM(p.amount), 0) as amount
+      FROM payments p
+      LEFT JOIN counterparty_firms f ON f.id = p.firm_id
+      WHERE ${paymentsBranchFilterSql('p')} AND p.type = 'customer_income'
+        AND p.counterparty_id = ? AND p.document_id IS NULL
+      ${acqDate}
+      GROUP BY f.name
+      ORDER BY amount DESC
+    `, acqParams).map((r) => ({
+      name: r.name,
+      amount: Number(r.amount) || 0,
+      inkasso: INKASSO_RE.test(String(r.name || '')),
+    }));
+  }
+  const cards = channels.filter((c) => !c.inkasso).reduce((s, c) => s + c.amount, 0);
+  const inkasso = channels.filter((c) => c.inkasso).reduce((s, c) => s + c.amount, 0);
+
+  const retailCond = retailId ? '(d.counterparty_id IS NULL OR d.counterparty_id = ?)' : 'd.counterparty_id IS NULL';
+  const docSplit = (type, extra = '') => {
+    const params = retailId ? [retailId, bid] : [bid];
+    const dateSql = buildDateFilter('d.date', dateFrom, dateTo, params);
+    const row = queryOne(`
+      SELECT
+        COALESCE(SUM(CASE WHEN ${retailCond} THEN d.total_amount ELSE 0 END), 0) as retail,
+        COALESCE(SUM(d.total_amount), 0) as total
+      FROM documents d
+      WHERE d.type = '${type}' AND d.status = 'confirmed' AND d.branch_id = ?
+      ${extra}
+      ${dateSql}
+    `, params);
+    const total = Number(row?.total) || 0;
+    const retail = Number(row?.retail) || 0;
+    return { retail, other: total - retail, total };
+  };
+  const rashod = docSplit('rashod', 'AND NOT EXISTS (SELECT 1 FROM shop_orders so WHERE so.document_id = d.id)');
+  const returns = docSplit('return_customer');
+  const dishes = docSplit('dish_sale').total;
+
+  const moneyTotal = cashSales + cards + rashod.other - returns.other;
+  const documentsTotal = rashod.total + dishes - returns.total;
+
+  return {
+    source,
+    retail_client_id: retailId,
+    cash_sales: cashSales,
+    acquiring: { channels, cards, inkasso },
+    rashod_retail: rashod.retail,
+    rashod_other: rashod.other,
+    dishes,
+    returns_retail: returns.retail,
+    returns_other: returns.other,
+    money_total: moneyTotal,
+    documents_total: documentsTotal,
+  };
+}
+
 export function getPnLReport(branchId = DEFAULT_BRANCH_ID, dateFrom = null, dateTo = null) {
   const docParams = [branchId];
   const docDateFilter = buildDateFilter('d.date', dateFrom, dateTo, docParams);
@@ -913,6 +999,8 @@ export function getPnLReport(branchId = DEFAULT_BRANCH_ID, dateFrom = null, date
     WHERE d.type = 'return_customer' AND d.status = 'confirmed' AND d.branch_id = ?
     ${returnDateFilter}
   `, returnParams);
+
+  const revenueSources = getRevenueSourcesBreakdown(branchId, dateFrom, dateTo);
 
   const cogsParams = [branchId];
   const cogsDateFilter = buildDateFilter('d.date', dateFrom, dateTo, cogsParams);
@@ -1039,6 +1127,7 @@ export function getPnLReport(branchId = DEFAULT_BRANCH_ID, dateFrom = null, date
     WHERE ${paymentsBranchFilterSql('p')} AND p.type = 'other_income'
     ${payDateFilter}
       AND NOT ${counterpartySettlementSql('supplier')}
+      AND NOT ${SALES_ARTICLE_SQL}
     GROUP BY ca.id, ca.code, ca.name
     ORDER BY amount DESC, ca.name ASC
   `, payParams);
@@ -1107,7 +1196,8 @@ export function getPnLReport(branchId = DEFAULT_BRANCH_ID, dateFrom = null, date
 
   const sales = (salesRow?.total || 0) + (dishSalesRow?.total || 0);
   const returns = returnsRow?.total || 0;
-  const revenue = sales - returns;
+  const revenueSource = revenueSources.source;
+  const revenue = revenueSource === 'money' ? revenueSources.money_total : sales - returns;
   const cogs = (cogsSalesRow?.total || 0) + (cogsDishRow?.total || 0) - (cogsReturnsRow?.total || 0);
   const grossProfit = revenue - cogs;
   const grossMarginPct = revenue > 0 ? Math.round((grossProfit / revenue) * 10000) / 100 : 0;
@@ -1128,6 +1218,9 @@ export function getPnLReport(branchId = DEFAULT_BRANCH_ID, dateFrom = null, date
       rashod_doc_count: salesRow?.doc_count || 0,
       dish_doc_count: dishSalesRow?.doc_count || 0,
       return_doc_count: returnsRow?.doc_count || 0,
+      documents_total: sales - returns,
+      source: revenueSource,
+      sources: revenueSources,
       total: revenue,
     },
     cogs: {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, formatDate, formatMoney } from '../../api';
 import { useBranch } from '../../BranchContext';
+import { useAuth } from '../../AuthContext';
 import BranchChip from '../../components/BranchChip';
 import { todayLocalIso } from '../../utils/date';
 
@@ -20,6 +21,9 @@ export function PnlReport() {
   });
   const [dateTo, setDateTo] = useState(() => todayLocalIso());
   const { branchName, branchId } = useBranch();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const [sourceSaving, setSourceSaving] = useState(false);
 
   const loadReport = useCallback(() => {
     setLoading(true);
@@ -40,6 +44,22 @@ export function PnlReport() {
     loadReport();
   }, [branchId, loadReport]);
 
+  const changeRevenueSource = async (source) => {
+    if (!isAdmin || sourceSaving || report?.revenue?.source === source) return;
+    setSourceSaving(true);
+    try {
+      await api.setRevenueSource(source);
+      loadReport();
+    } catch (e) {
+      setLoadError(e.message || 'Не удалось сменить основу выручки');
+    } finally {
+      setSourceSaving(false);
+    }
+  };
+
+  const src = report?.revenue?.sources || null;
+  const moneyMode = report?.revenue?.source === 'money';
+
   const expenseItems = (report?.operating_expenses?.items || []).filter((item) => item.source !== 'inventory');
   const incomeItems = (report?.other_income?.items || []).filter((item) => item.source !== 'inventory');
   const inventoryExpense = (report?.operating_expenses?.items || []).find((item) => item.source === 'inventory');
@@ -50,7 +70,11 @@ export function PnlReport() {
       <div className="page-header">
         <div>
           <h1>P&L — прибыли и убытки</h1>
-          <p className="page-subtitle">Метод начисления: выручка по проведённым расходам клиентам</p>
+          <p className="page-subtitle">
+            {moneyMode
+              ? 'Выручка по деньгам: касса «Выручка» + карты/эквайринг + продажи в долг'
+              : 'Выручка по документам: «Расход» + «Продажа блюд»'}
+          </p>
         </div>
         <BranchChip>{branchName}</BranchChip>
       </div>
@@ -109,6 +133,102 @@ export function PnlReport() {
             </div>
           </div>
 
+          {src && (
+            <div className="card pnl-report-table-card pnl-revenue-sources">
+              <div className="card-header">
+                <strong>Выручка по источникам</strong>
+                <div className="pnl-revenue-switch" role="radiogroup" aria-label="Основа выручки">
+                  {[
+                    ['documents', 'По документам', src.documents_total],
+                    ['money', 'По деньгам', src.money_total],
+                  ].map(([value, label, total]) => (
+                    <label key={value} className={`pnl-revenue-option${report.revenue.source === value ? ' active' : ''}`}>
+                      <input
+                        type="radio"
+                        name="revenue-source"
+                        checked={report.revenue.source === value}
+                        disabled={!isAdmin || sourceSaving}
+                        onChange={() => changeRevenueSource(value)}
+                      />
+                      <span>{label}</span>
+                      <strong>{formatMoney(total)}</strong>
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div className="table-wrap">
+                <table className="pnl-report-table">
+                  <thead>
+                    <tr>
+                      <th>Источник</th>
+                      <th className="col-num">Сумма</th>
+                      <th>По документам</th>
+                      <th>По деньгам</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Касса — статья «Выручка» (наличные)</td>
+                      <td className="col-num">{formatMoney(src.cash_sales)}</td>
+                      <td>—</td>
+                      <td>✓</td>
+                    </tr>
+                    {src.acquiring.channels.length === 0 ? (
+                      <tr>
+                        <td>Эквайринг (Click, Payme, терминал…)</td>
+                        <td className="col-num">{formatMoney(0)}</td>
+                        <td>—</td>
+                        <td>✓</td>
+                      </tr>
+                    ) : src.acquiring.channels.map((ch) => (
+                      <tr key={`ch-${ch.name}`}>
+                        <td>
+                          Банк — {ch.name}
+                          {ch.inkasso && <span className="text-muted"> (наличные, сданные в банк)</span>}
+                        </td>
+                        <td className="col-num">{formatMoney(ch.amount)}</td>
+                        <td>—</td>
+                        <td>{ch.inkasso ? '—' : '✓'}</td>
+                      </tr>
+                    ))}
+                    <tr>
+                      <td>«Продажа блюд»</td>
+                      <td className="col-num">{formatMoney(src.dishes)}</td>
+                      <td>✓</td>
+                      <td>—</td>
+                    </tr>
+                    <tr>
+                      <td>«Расход» на «Клиента» / без клиента (розница)</td>
+                      <td className="col-num">{formatMoney(src.rashod_retail)}</td>
+                      <td>✓</td>
+                      <td>—</td>
+                    </tr>
+                    <tr>
+                      <td>«Расход» прочим клиентам (в долг)</td>
+                      <td className="col-num">{formatMoney(src.rashod_other)}</td>
+                      <td>✓</td>
+                      <td>✓</td>
+                    </tr>
+                    {(src.returns_retail + src.returns_other) > 0 && (
+                      <tr>
+                        <td>Возвраты от клиентов</td>
+                        <td className="col-num">− {formatMoney(src.returns_retail + src.returns_other)}</td>
+                        <td>✓</td>
+                        <td>{src.returns_other > 0 ? `✓ ${formatMoney(src.returns_other)}` : '—'}</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <p className="pnl-report-footnote">
+                Розничную продажу нельзя считать дважды: либо деньгами (касса + карты), либо документами
+                («Продажа блюд» / «Расход»). Выберите основу, которая полнее: обычно та, где сумма больше и совпадает с реальной выручкой за период.
+                {isAdmin ? ' Переключатель меняет отчёт для всего филиала.' : ' Основу выбирает администратор.'}
+                {' '}В режиме «по деньгам» розничный «Клиент» не показывается в дебиторке — его оплаты считаются продажами.
+              </p>
+            </div>
+          )}
+
           <div className="card pnl-report-table-card">
             <div className="card-header">
               <strong>Структура отчёта</strong>
@@ -122,21 +242,48 @@ export function PnlReport() {
                   <tr className="pnl-section-row">
                     <td colSpan={2}><strong>Выручка</strong></td>
                   </tr>
-                  <tr>
-                    <td>Товары / услуги (расходные документы)</td>
-                    <td className="col-num">{formatMoney(report.revenue.sales)}</td>
-                  </tr>
-                  {(report.revenue.dishes || 0) > 0 && (
-                    <tr>
-                      <td>Продажа блюд ({report.revenue.dish_doc_count || 0} док.)</td>
-                      <td className="col-num">{formatMoney(report.revenue.dishes)}</td>
-                    </tr>
-                  )}
-                  {(report.revenue.returns || 0) > 0 && (
-                    <tr>
-                      <td>Возвраты от клиентов</td>
-                      <td className="col-num">− {formatMoney(report.revenue.returns)}</td>
-                    </tr>
+                  {moneyMode && src ? (
+                    <>
+                      <tr>
+                        <td>Наличные (касса, статья «Выручка»)</td>
+                        <td className="col-num">{formatMoney(src.cash_sales)}</td>
+                      </tr>
+                      <tr>
+                        <td>Карты / эквайринг (без Инкассо)</td>
+                        <td className="col-num">{formatMoney(src.acquiring.cards)}</td>
+                      </tr>
+                      {(src.rashod_other || 0) > 0 && (
+                        <tr>
+                          <td>Продажи клиентам в долг («Расход»)</td>
+                          <td className="col-num">{formatMoney(src.rashod_other)}</td>
+                        </tr>
+                      )}
+                      {(src.returns_other || 0) > 0 && (
+                        <tr>
+                          <td>Возвраты от клиентов</td>
+                          <td className="col-num">− {formatMoney(src.returns_other)}</td>
+                        </tr>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <tr>
+                        <td>Товары / услуги (расходные документы)</td>
+                        <td className="col-num">{formatMoney(report.revenue.sales)}</td>
+                      </tr>
+                      {(report.revenue.dishes || 0) > 0 && (
+                        <tr>
+                          <td>Продажа блюд ({report.revenue.dish_doc_count || 0} док.)</td>
+                          <td className="col-num">{formatMoney(report.revenue.dishes)}</td>
+                        </tr>
+                      )}
+                      {(report.revenue.returns || 0) > 0 && (
+                        <tr>
+                          <td>Возвраты от клиентов</td>
+                          <td className="col-num">− {formatMoney(report.revenue.returns)}</td>
+                        </tr>
+                      )}
+                    </>
                   )}
                   <tr className="pnl-subtotal-row">
                     <td><strong>Итого выручка</strong></td>
@@ -213,6 +360,8 @@ export function PnlReport() {
               </table>
             </div>
             <p className="pnl-report-footnote">
+              Себестоимость всегда по документам «Расход» и «Продажа блюд».
+              Касса «Выручка» не считается прочим доходом: это выручка (в режиме «по деньгам») или оплата продаж (в режиме «по документам»).
               Закуп товара и оплаты поставщикам в P&L не входят — это движение запасов.
               Операционные расходы берутся из кассы (статьи кроме «Закуп»).
               Недостача инвентаризации — прочий расход без кассы; излишек — прочий доход.

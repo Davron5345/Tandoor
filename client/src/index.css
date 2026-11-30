@@ -19994,3 +19994,38 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
     grid-column: auto !important;
   }
 }
+
+/* P&L: выручка по источникам */
+.pnl-revenue-sources .card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pnl-revenue-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pnl-revenue-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.pnl-revenue-option input {
+  margin: 0;
+}
+
+.pnl-revenue-option.active {
+  border-color: var(--primary);
+  background: var(--primary-light, rgba(59, 130, 246, 0.08));
+}

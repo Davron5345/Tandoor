@@ -7,6 +7,7 @@ import db from '../db.js';
 import { reloadRoles, seedBranchRoles } from '../permissions.js';
 
 import { logAudit } from '../auditLog.js';
+import { getRevenueSource, setRevenueSource } from '../revenueSource.js';
 
 export function registerOrgRoutes(app) {
   app.get('/api/stats', requirePermission('dashboard.view'), attachBranch, (req, res) => {
@@ -76,6 +77,22 @@ export function registerOrgRoutes(app) {
     const dateFrom = req.query.date_from || null;
     const dateTo = req.query.date_to || null;
     res.json(svc.getPnLReport(req.branchId, dateFrom, dateTo));
+  });
+
+  /** Основа выручки P&L: documents | money (настройка филиала, менять может только admin) */
+  app.put('/api/reports/revenue-source', requireAdmin, attachBranch, (req, res) => {
+    try {
+      const before = getRevenueSource(req.branchId);
+      const source = setRevenueSource(req.branchId, String(req.body?.source || ''));
+      logAudit(req, 'pnl.revenue_source', {
+        entity_type: 'branch',
+        entity_id: req.branchId,
+        meta: { before, after: source },
+      });
+      res.json({ source });
+    } catch (e) {
+      res.status(400).json({ error: e.message });
+    }
   });
 
   app.get('/api/reports/cash-articles', requirePermission('reports.view'), attachBranch, (req, res) => {

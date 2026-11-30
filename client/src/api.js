@@ -228,6 +228,10 @@ export const api = {
     const q = new URLSearchParams(params).toString();
     return request(`/reports/cash-articles${q ? `?${q}` : ''}`);
   },
+  setRevenueSource: (source) => request('/reports/revenue-source', {
+    method: 'PUT',
+    body: JSON.stringify({ source }),
+  }),
   getOpeningBalance: () => request('/opening-balance'),
   getPeriodLock: () => request('/period-lock'),
   setPeriodLock: (lockedUntil) => request('/period-lock', {
