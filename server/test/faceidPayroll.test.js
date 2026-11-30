@@ -102,16 +102,33 @@ test('payroll accrue and partial pay accumulates debt', async () => {
   const { getBusinessBalanceSummary } = await import('../openingBalance.js');
   assert.equal(getBusinessBalanceSummary('main').payroll_debt, 900000);
 
+  // Выплату из ведомости нельзя поменять по сумме; удаление возвращает долг
+  const { updatePayment, deletePayment } = await import('../services/payments.js');
+  assert.throws(() => updatePayment(again.payment_id, { amount: 1 }, 'main', 'admin'), /ведомости/);
+  updatePayment(again.payment_id, { date: '2026-09-21' }, 'main', 'admin');
+  const dbm = (await import('../db.js')).default;
+  assert.equal(
+    dbm.queryOne("SELECT date FROM payroll_ledger WHERE payment_id = ? AND entry_type = 'payout'", [again.payment_id]).date,
+    '2026-09-21',
+  );
+  deletePayment(again.payment_id, 'admin', 'main');
+  const restored = payroll.listPayrollEmployees('main').items.find((e) => e.id === empId);
+  assert.equal(restored.balance, 1100000);
+  assert.equal(
+    dbm.queryOne('SELECT COUNT(*) as c FROM payroll_ledger WHERE payment_id = ?', [again.payment_id]).c,
+    0,
+  );
+
   const afterPay = payroll.listPayrollEmployees('main');
   assert.ok(afterPay.departments.some((d) => d.name === 'Кухня'));
-  assert.equal(afterPay.total_debt, 900000);
+  assert.equal(afterPay.total_debt, 1100000);
 
   const cook = afterPay.items.find((e) => e.full_name === 'Иванов Иван');
   assert.ok(cook.view_path?.startsWith('/e/'));
   const token = cook.view_path.slice(3);
   const cabinet = payroll.getPayrollCabinetByToken(token);
   assert.equal(cabinet.full_name, 'Иванов Иван');
-  assert.equal(cabinet.balance, 900000);
+  assert.equal(cabinet.balance, 1100000);
 
   const dbMod = await import('../db.js');
   dbMod.default.run(
@@ -121,7 +138,7 @@ test('payroll accrue and partial pay accumulates debt', async () => {
   );
   const mine = payroll.getPayrollCabinetForUser({ id: 'u-ivan' });
   assert.equal(mine.full_name, 'Иванов Иван');
-  assert.equal(mine.balance, 900000);
+  assert.equal(mine.balance, 1100000);
 
   const rotated = payroll.rotatePayrollViewToken(cook.id, 'main');
   assert.notEqual(rotated.view_path, cook.view_path);

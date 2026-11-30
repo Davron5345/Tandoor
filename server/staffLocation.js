@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import { todayIso } from './localDate.js';
 import db from './db.js';
 
 const { queryAll, queryOne, run } = db;
@@ -67,7 +68,7 @@ export function listStaffLocationHistory(filters = {}) {
   const userId = filters.user_id;
   if (!userId) throw new Error('Укажите сотрудника');
 
-  const date = normalizeIsoDate(filters.date) || new Date().toISOString().slice(0, 10);
+  const date = normalizeIsoDate(filters.date) || todayIso();
   const timeFrom = normalizeTime(filters.time_from, '08:00');
   const timeTo = normalizeTime(filters.time_to, '22:00');
   const from = `${date} ${timeFrom}:00`;

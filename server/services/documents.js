@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import { todayIso } from '../localDate.js';
 import db from '../db.js';
 import { getBranchStock, DEFAULT_BRANCH_ID } from '../branches.js';
 import { assertDepartmentInBranch, getDefaultDepartmentId, getDepartmentStock } from '../departments.js';
@@ -1045,10 +1046,6 @@ function persistInventoryDocument(existingId, data, userId, branchId, existing =
   return getDocument(id, docBranchId);
 }
 
-function todayTashkentIso() {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent' }).format(new Date());
-}
-
 /**
  * Обнуление остатка позиции (отчёт «Остатки», admin): не молча, а проведённым документом
  * инвентаризации «факт 0» по одной строке. Недостача по себестоимости → P&L «Инвентаризация»,
@@ -1093,7 +1090,7 @@ export function zeroStockPosition(branchId = DEFAULT_BRANCH_ID, payload = {}, us
 
   const label = variantName ? `${product.name} — ${variantName}` : product.name;
   const reason = String(payload.comment || '').trim();
-  const date = String(payload.date || todayTashkentIso()).slice(0, 10);
+  const date = String(payload.date || todayIso()).slice(0, 10);
   assertValidDate(date);
   assertPeriodOpen(branchId, date);
   const doc = persistInventoryDocument(null, {

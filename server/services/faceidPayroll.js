@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import { todayIso, businessDateIso } from '../localDate.js';
 import { randomBytes } from 'crypto';
 import db from '../db.js';
 import { DEFAULT_BRANCH_ID, getBranch } from '../branches.js';
@@ -171,7 +172,7 @@ export function listPayrollEmployees(branchId = DEFAULT_BRANCH_ID, { presentOnly
      ORDER BY department ASC, full_name ASC`,
     [branchId],
   );
-  const day = String(date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const day = String(date || todayIso()).slice(0, 10);
   const dayMap = attendanceDayMap(branchId, day);
   const linkedIds = new Set(
     queryAll(
@@ -528,7 +529,7 @@ export function accruePayroll(employeeId, amount, {
       `INSERT INTO payroll_ledger (
         id, branch_id, employee_id, entry_type, amount, balance_after, date, comment, created_by, payment_id
       ) VALUES (?, ?, ?, 'accrual', ?, ?, ?, ?, ?, NULL)`,
-      [id, branchId, employeeId, value, nextBalance, (date || new Date().toISOString().slice(0, 10)), comment || 'Начисление зарплаты', userId],
+      [id, branchId, employeeId, value, nextBalance, (date || todayIso()), comment || 'Начисление зарплаты', userId],
     );
     run('UPDATE payroll_employees SET balance = ? WHERE id = ?', [nextBalance, employeeId]);
     result = {
@@ -560,7 +561,7 @@ export function payPayroll(employeeId, {
   if (pay <= 0) throw new Error('Укажите сумму выплаты больше нуля');
   if (accrue < 0) throw new Error('Начисление не может быть отрицательным');
 
-  const day = (date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const day = (date || todayIso()).slice(0, 10);
   const articleId = salaryArticleId(branchId);
 
   let result;
@@ -672,10 +673,7 @@ export function rotatePayrollViewToken(employeeId, branchId = DEFAULT_BRANCH_ID)
 }
 
 function localDayIso(date = new Date()) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return businessDateIso(date);
 }
 
 function findPayrollEmployeeForUser(user) {

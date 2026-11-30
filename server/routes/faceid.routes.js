@@ -1,15 +1,11 @@
 import multer from 'multer';
+import { todayIso } from '../localDate.js';
 import rateLimit from 'express-rate-limit';
 import { requireAdmin, requireAnyPermission, attachBranch } from '../middleware.js';
 import { DEFAULT_BRANCH_ID } from '../branches.js';
 import * as payroll from '../services/faceidPayroll.js';
 import { importPayrollEmployeesFromExcelBuffer } from '../services/payrollEmployeesImport.js';
 
-function todayIso() {
-  const d = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
 
 const payrollCabinetLimiter = rateLimit({
   windowMs: 60 * 1000,

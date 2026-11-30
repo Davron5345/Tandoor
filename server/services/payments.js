@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import { todayIso, addDaysIso } from '../localDate.js';
 import db from '../db.js';
 import { DEFAULT_BRANCH_ID } from '../branches.js';
 import { hasPermission } from '../permissions.js';
@@ -29,7 +30,26 @@ export {
 const INCOME_TYPES = ['customer_income', 'other_income'];
 const EXPENSE_TYPES = ['supplier_payment', 'other_expense'];
 
-const { queryAll, queryOne, run } = db;
+const { queryAll, queryOne, run, transaction } = db;
+
+/** Выплаты зарплаты из ведомости, связанные с оплатой кассы. */
+function payrollPayoutsForPayment(paymentId) {
+  return queryAll(
+    "SELECT * FROM payroll_ledger WHERE payment_id = ? AND entry_type = 'payout'",
+    [paymentId],
+  );
+}
+
+/** Удалили кассовую выплату зарплаты → долг сотруднику возвращается, запись выплаты удаляется. */
+function revertPayrollPayouts(paymentId) {
+  for (const row of payrollPayoutsForPayment(paymentId)) {
+    run(
+      'UPDATE payroll_employees SET balance = ROUND(CAST(COALESCE(balance, 0) + ? AS NUMERIC), 2) WHERE id = ?',
+      [Number(row.amount) || 0, row.employee_id],
+    );
+    run('DELETE FROM payroll_ledger WHERE id = ?', [row.id]);
+  }
+}
 
 function branchPaymentFilterSql(alias = '') {
   const col = alias ? `${alias}.` : '';
@@ -147,9 +167,7 @@ export function getPayments(branchId = null, userRole = null, filters = {}) {
     || hasPermission(userRole, 'payments.edit_past')
     || hasPermission(userRole, 'payments.view');
   if (!canViewAll) {
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - CASHIER_VIEW_DAYS);
-    const cutoffStr = cutoff.toISOString().slice(0, 10);
+    const cutoffStr = addDaysIso(todayIso(), -CASHIER_VIEW_DAYS);
     conditions.push('p.date >= ?');
     params.push(cutoffStr);
   }
@@ -196,11 +214,7 @@ export function getPayments(branchId = null, userRole = null, filters = {}) {
 }
 
 function paymentTodayIso() {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return todayIso();
 }
 
 function assertPaymentShiftAccess(userRole, ...dates) {
@@ -408,6 +422,15 @@ export function updatePayment(id, data, branchId = DEFAULT_BRANCH_ID, userRole =
 
   const newDate = data.date || existing.date;
   assertPaymentShiftAccess(userRole, existing.date, newDate);
+  const payrollPayouts = payrollPayoutsForPayment(id);
+  if (payrollPayouts.length > 0) {
+    const amountChanged = data.amount !== undefined
+      && Math.abs((Number(data.amount) || 0) - (Number(existing.amount) || 0)) > 0.005;
+    const typeChanged = data.type && data.type !== existing.type;
+    if (amountChanged || typeChanged) {
+      throw new Error('Это выплата зарплаты из ведомости: сумму и тип менять нельзя. Удалите операцию (долг сотруднику вернётся) и выплатите заново.');
+    }
+  }
   assertPeriodOpen(existing.branch_id || branchId, existing.date, newDate);
 
   const counterpartyId = data.counterparty_id !== undefined
@@ -459,6 +482,9 @@ export function updatePayment(id, data, branchId = DEFAULT_BRANCH_ID, userRole =
     data.liable_department_id !== undefined ? (data.liable_department_id || null) : (linkedDoc?.liable_department_id ?? existing.liable_department_id),
     id,
   ]);
+  if (payrollPayouts.length > 0 && newDate !== existing.date) {
+    run("UPDATE payroll_ledger SET date = ? WHERE payment_id = ? AND entry_type = 'payout'", [newDate, id]);
+  }
 
   return queryOne(`
     SELECT p.*, c.name as counterparty_name, d.number as document_number, ca.name as article_name,
@@ -481,7 +507,10 @@ export function deletePayment(id, userRole = null, branchId = DEFAULT_BRANCH_ID)
   assertPaymentBranchAccess(existing.branch_id || DEFAULT_BRANCH_ID, branchId);
   assertPaymentShiftAccess(userRole, existing.date);
   assertPeriodOpen(existing.branch_id || branchId, existing.date);
-  run('DELETE FROM payments WHERE id = ?', [id]);
+  transaction(() => {
+    revertPayrollPayouts(id);
+    run('DELETE FROM payments WHERE id = ?', [id]);
+  });
 }
 
 /** Удалить все банковские операции за дату (выписка-день), опционально по счёту. */
@@ -510,6 +539,8 @@ export function deletePaymentsByDate(
   if (!rows.length) {
     return { ok: true, date, bank_account_id: bankAccountId || null, deleted_count: 0 };
   }
+  // Вызывается и внутри транзакции импорта выписки — без собственной транзакции
+  for (const row of rows) revertPayrollPayouts(row.id);
   run(
     `DELETE FROM payments
      WHERE date = ? AND (branch_id = ? OR (branch_id IS NULL AND ? = ?))${accountSql}`,
