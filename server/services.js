@@ -28,7 +28,6 @@ export {
   getStats,
   getPnLReport,
   getCashArticlesReport,
-  zeroStockPosition,
 } from './services/reports.js';
 
 export { getReconciliationAct } from './services/reconciliation.js';
@@ -137,4 +136,5 @@ export {
   addHistory,
   getInventoryStockSnapshot,
   getInventoryConfirmOptions,
+  zeroStockPosition,
 } from './services/documents.js';

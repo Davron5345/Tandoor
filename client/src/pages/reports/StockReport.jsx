@@ -127,17 +127,26 @@ export function StockReport() {
 
   const handleZeroStock = async (row) => {
     const qtyLabel = `${formatQty(row.stock)} ${row.unit}`;
-    if (!window.confirm(`Обнулить остаток «${row.name}» (${qtyLabel})?\n\nИспользуйте, если остаток появился без документов.`)) {
-      return;
-    }
+    const reason = window.prompt(
+      `Обнулить остаток «${row.name}» (${qtyLabel}) на сумму ${formatMoney(row.total)}?\n\n`
+      + 'Будет создан проведённый документ инвентаризации (факт 0). '
+      + 'Сумма уйдёт в P&L как недостача «Инвентаризация».\n\n'
+      + 'Причина (необязательно):',
+      '',
+    );
+    if (reason === null) return;
     setClearingKey(row.rowKey);
     try {
-      await api.zeroStockPosition({
+      const res = await api.zeroStockPosition({
         department_id: row.department_id,
         product_id: row.product_id,
         variant_id: row.variant_id || null,
+        comment: reason,
       });
       await loadRows();
+      if (res?.document_number) {
+        window.alert(`Остаток обнулён. Создана инвентаризация №${res.document_number} (недостача ${formatMoney(res.cleared_cost || 0)}).`);
+      }
     } catch (err) {
       window.alert(err.message || 'Не удалось обнулить остаток');
     } finally {
@@ -419,7 +428,7 @@ export function StockReport() {
                           className="btn btn-ghost btn-sm stock-zero-btn"
                           onClick={() => handleZeroStock(row)}
                           disabled={clearingKey === row.rowKey}
-                          title="Обнулить остаток без документа"
+                          title="Обнулить остаток (документ списания)"
                         >
                           {clearingKey === row.rowKey ? '…' : 'Очистить'}
                         </button>

@@ -22,7 +22,7 @@ export function registerOrgRoutes(app) {
 
   app.post('/api/reports/stock/zero', requireAdmin, attachBranch, (req, res) => {
     try {
-      const result = svc.zeroStockPosition(req.branchId, req.body || {});
+      const result = svc.zeroStockPosition(req.branchId, req.body || {}, req.user.id);
       logAudit(req, 'stock.zero', {
         entity_type: 'stock',
         entity_id: result.product_id,
@@ -31,6 +31,8 @@ export function registerOrgRoutes(app) {
           variant_id: result.variant_id,
           name: result.name,
           cleared_qty: result.cleared_qty,
+          document_id: result.document_id,
+          document_number: result.document_number,
         },
       });
       res.json(result);

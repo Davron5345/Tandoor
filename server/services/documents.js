@@ -934,7 +934,7 @@ function updateDishSaleDocument(id, existing, data, userId, branchId, items) {
   return getDocument(id, docBranchId);
 }
 
-function persistInventoryDocument(existingId, data, userId, branchId, existing = null) {
+function persistInventoryDocument(existingId, data, userId, branchId, existing = null, opts = {}) {
   assertActiveBranchOwnership(data.branch_id, branchId);
   const docBranchId = branchId;
   const toDepartmentId = data.to_department_id ?? existing?.to_department_id ?? null;
@@ -946,7 +946,8 @@ function persistInventoryDocument(existingId, data, userId, branchId, existing =
 
   let items = normalizeInventoryItems(data.items);
   let id = existingId || uuidv4();
-  if (!existing) {
+  // standalone: отдельный проведённый документ (обнуление позиции) — не сливаем с черновиком отдела
+  if (!existing && !opts.standalone) {
     const openDraft = findOpenInventoryDraft(toDepartmentId, docBranchId);
     if (openDraft) {
       id = openDraft.id;
@@ -974,7 +975,7 @@ function persistInventoryDocument(existingId, data, userId, branchId, existing =
     assertExpenseArticle(articleId, docBranchId);
   }
 
-  assertNoOpenInventoryDraft(toDepartmentId, docBranchId, existingId);
+  if (!opts.standalone) assertNoOpenInventoryDraft(toDepartmentId, docBranchId, existingId);
 
   transaction(() => {
     if (existing && wasConfirmed) {
@@ -1042,6 +1043,86 @@ function persistInventoryDocument(existingId, data, userId, branchId, existing =
   });
 
   return getDocument(id, docBranchId);
+}
+
+function todayTashkentIso() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent' }).format(new Date());
+}
+
+/**
+ * Обнуление остатка позиции (отчёт «Остатки», admin): не молча, а проведённым документом
+ * инвентаризации «факт 0» по одной строке. Недостача по себестоимости → P&L «Инвентаризация»,
+ * видно в «Движении товаров» и журнале, дата проверяется закрытием периода.
+ */
+export function zeroStockPosition(branchId = DEFAULT_BRANCH_ID, payload = {}, userId = null) {
+  const departmentId = payload.department_id;
+  const productId = payload.product_id;
+  const variantId = payload.variant_id || null;
+  if (!departmentId || !productId) throw new Error('Укажите склад и товар');
+
+  const department = queryOne(
+    'SELECT id, name FROM departments WHERE id = ? AND branch_id = ?',
+    [departmentId, branchId],
+  );
+  if (!department) throw new Error('Склад не найден');
+  const product = queryOne('SELECT id, name FROM products WHERE id = ?', [productId]);
+  if (!product) throw new Error('Товар не найден');
+  let variantName = null;
+  if (variantId) {
+    const variant = queryOne(
+      'SELECT id, name FROM product_variants WHERE id = ? AND product_id = ?',
+      [variantId, productId],
+    );
+    if (!variant) throw new Error('Вариант товара не найден');
+    variantName = variant.name;
+  }
+
+  const stockRow = variantId
+    ? queryOne(
+      'SELECT stock, avg_cost FROM product_department_stock WHERE department_id = ? AND product_id = ? AND variant_id = ?',
+      [departmentId, productId, variantId],
+    )
+    : queryOne(
+      `SELECT stock, avg_cost FROM product_department_stock
+       WHERE department_id = ? AND product_id = ? AND (variant_id IS NULL OR variant_id = '')`,
+      [departmentId, productId],
+    );
+  const prevStock = Number(stockRow?.stock) || 0;
+  if (prevStock <= 0) throw new Error('Остаток уже нулевой');
+  const avgCost = Number(stockRow?.avg_cost) || 0;
+
+  const label = variantName ? `${product.name} — ${variantName}` : product.name;
+  const reason = String(payload.comment || '').trim();
+  const date = String(payload.date || todayTashkentIso()).slice(0, 10);
+  assertValidDate(date);
+  assertPeriodOpen(branchId, date);
+  const doc = persistInventoryDocument(null, {
+    date,
+    to_department_id: departmentId,
+    inventory_coverage: 'partial',
+    status: 'confirmed',
+    comment: `Обнуление остатка из отчёта «Остатки»${reason ? `: ${reason}` : ''}`,
+    items: [{
+      product_id: productId,
+      variant_id: variantId,
+      quantity: 0,
+      book_qty: prevStock,
+      unit_cost: avgCost,
+    }],
+  }, userId, branchId, null, { standalone: true });
+
+  return {
+    ok: true,
+    document_id: doc.id,
+    document_number: doc.number,
+    department_id: departmentId,
+    department_name: department.name,
+    product_id: productId,
+    variant_id: variantId,
+    name: label,
+    cleared_qty: prevStock,
+    cleared_cost: Math.round(avgCost * prevStock * 100) / 100,
+  };
 }
 
 export function createDocument(data, userId = null, branchId = DEFAULT_BRANCH_ID) {
