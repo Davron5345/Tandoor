@@ -492,6 +492,48 @@ export const api = {
     return request(`/documents/inventory/stock?${q}`);
   },
   getInventoryOptions: () => request('/documents/inventory/options'),
+  getInventoryMonth: (date, { rows = false } = {}) => request(
+    `/inventory-month?date=${encodeURIComponent(date)}${rows ? '&rows=1' : ''}`,
+  ),
+  startInventoryMonth: (date) => request('/inventory-month/start', {
+    method: 'POST',
+    body: JSON.stringify({ date }),
+  }),
+  getInventoryCountSheet: (documentId) => request(`/inventory-month/sheet/${documentId}`),
+  saveInventoryCountLine: (payload) => request('/inventory-month/line', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  }),
+  confirmInventoryMonth: (date) => request('/inventory-month/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ date }),
+  }),
+  downloadInventoryMonthXlsx: async (date) => {
+    const params = new URLSearchParams({ date });
+    if (activeBranchId) params.set('branch_id', activeBranchId);
+    const headers = {};
+    const nativeToken = getNativeSessionToken();
+    if (nativeToken) headers.Authorization = `Bearer ${nativeToken}`;
+    const res = await fetch(`${getApiBaseUrl()}/api/inventory-month/export.xlsx?${params}`, {
+      credentials: 'include',
+      headers,
+    }).catch(() => {
+      throw new Error('Сервер недоступен. Проверьте подключение к интернету.');
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || 'Ошибка выгрузки');
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `pereschet-${date}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
 
   getSupplierPrices: () => request('/supplier-prices'),
   getSupplierPrice: (id) => request(`/supplier-prices/${id}`),

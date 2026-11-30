@@ -4,6 +4,7 @@ import { registerOrgRoutes } from './org.routes.js';
 import { registerCatalogRoutes } from './catalog.routes.js';
 import { registerCounterpartyRoutes } from './counterparties.routes.js';
 import { registerDocumentRoutes } from './documents.routes.js';
+import { registerInventoryMonthRoutes } from './inventoryMonth.routes.js';
 import { registerFinanceRoutes } from './finance.routes.js';
 import { registerTelegramRoutes } from './telegram.routes.js';
 import { registerTelegramPrihodRoutes } from './telegramPrihod.routes.js';
@@ -26,6 +27,7 @@ export function registerApiRoutes(app, deps = {}) {
   registerOrgRoutes(app);
   registerCatalogRoutes(app, deps);
   registerCounterpartyRoutes(app);
+  registerInventoryMonthRoutes(app);
   registerDocumentRoutes(app);
   registerFinanceRoutes(app);
   registerShopOrdersRoutes(app);

@@ -17,8 +17,8 @@ export function buildWebManifest({ startUrl = '/', name = 'Mahalla', shortName =
     scope: '/',
     display: 'standalone',
     orientation: 'portrait-primary',
-    background_color: '#eceff1',
-    theme_color: '#f5c518',
+    background_color: '#f1f5f9',
+    theme_color: '#ffffff',
     lang: 'ru',
     icons: [
       {

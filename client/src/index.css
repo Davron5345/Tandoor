@@ -4162,6 +4162,13 @@ input[type='number']::-webkit-inner-spin-button {
   align-items: flex-start;
 }
 
+.inventory-page-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
 .inventory-page-heading {
   display: flex;
   flex-direction: column;
@@ -5647,9 +5654,10 @@ input[type='number']::-webkit-inner-spin-button {
   gap: 4px;
   min-height: 48px;
   padding: 4px 8px;
-  background: var(--ones-yellow, #f5c518);
-  border-bottom: 1px solid color-mix(in srgb, #000 12%, var(--ones-yellow, #f5c518));
+  background: var(--ones-bar, #fff);
+  border-bottom: 1px solid var(--ones-border, #e2e8f0);
   flex-shrink: 0;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 6%);
 }
 
 .product-select-sheet-title {
@@ -5676,7 +5684,7 @@ input[type='number']::-webkit-inner-spin-button {
   min-height: 48px;
   font-size: 17px;
   border-radius: 0;
-  border-color: var(--ones-border-strong, #9aa0a6);
+  border-color: var(--ones-border-strong, #cbd5e1);
 }
 
 .product-select-dropdown-sheet .product-select-option {
@@ -6951,7 +6959,7 @@ input[type='number']::-webkit-inner-spin-button {
   }
 
   .docs-doc-card .docs-search-match {
-    border-radius: 2px;
+    border-radius: 10px;
     max-width: 100%;
   }
 }
@@ -8212,7 +8220,7 @@ html.app-phone-lock body {
   overflow-x: hidden;
   overscroll-behavior: none;
   touch-action: pan-y;
-  background: #eceff1 !important;
+  background: #f1f5f9 !important;
   background-image: none !important;
   background-attachment: scroll;
   color-scheme: light;
@@ -8228,7 +8236,7 @@ html.app-phone-lock .app {
   overflow: hidden;
   overflow-x: hidden;
   touch-action: pan-y;
-  background: #eceff1;
+  background: #f1f5f9;
   display: flex;
   flex-direction: column;
 }
@@ -8258,7 +8266,7 @@ html.app-phone-lock .app-boot-screen {
   html,
   body,
   #root {
-    background: #eceff1 !important;
+    background: #f1f5f9 !important;
     background-image: none !important;
   }
 }
@@ -8295,7 +8303,7 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
     overflow-x: hidden;
     overscroll-behavior: none;
     touch-action: pan-y;
-    background: #eceff1 !important;
+    background: #f1f5f9 !important;
     background-image: none !important;
     background-attachment: scroll;
   }
@@ -8829,8 +8837,8 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
     padding: 0 16px;
     border: 0;
     border-radius: 999px;
-    background: #f5c518;
-    color: #1a1a1a;
+    background: var(--ones-yellow, #2563eb);
+    color: var(--ones-on-accent, #fff);
     font-size: 15px;
     font-weight: 700;
     box-shadow: 0 6px 18px color-mix(in srgb, #000 28%, transparent);
@@ -9507,7 +9515,7 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
   .modal-doc.modal-doc-phone {
     display: flex;
     flex-direction: column;
-    background: var(--ones-bg, #eceff1);
+    background: var(--ones-bg, #f1f5f9);
   }
 
   .modal-doc.modal-doc-phone .modal-header {
@@ -9516,9 +9524,9 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
     flex-wrap: nowrap;
     align-items: center;
     justify-content: flex-start;
-    background: var(--ones-yellow, #f5c518);
+    background: var(--ones-bar, #fff);
     color: var(--ones-ink, #1a1a1a);
-    border-bottom: 1px solid color-mix(in srgb, #000 12%, var(--ones-yellow, #f5c518));
+    border-bottom: 1px solid var(--ones-border, #e2e8f0);
     padding: 0 4px;
     gap: 2px;
     height: 48px;
@@ -9526,7 +9534,8 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
     max-height: 48px;
     flex-shrink: 0;
     overflow: hidden;
-  }
+  box-shadow: 0 1px 3px rgb(15 23 42 / 6%);
+}
 
   .modal-doc.modal-doc-phone .modal-header-leading,
   .modal-doc.modal-doc-phone .modal-header-actions {
@@ -9579,7 +9588,7 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
     flex-direction: column;
     overflow: hidden;
     padding: 0;
-    background: var(--ones-bg, #eceff1);
+    background: var(--ones-bg, #f1f5f9);
   }
 
   .modal-doc.modal-doc-phone .doc-modal {
@@ -9608,7 +9617,7 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
     gap: 12px;
     padding: 8px 12px;
     background: var(--ones-surface, #fff);
-    border-bottom: 1px solid var(--ones-border, #c8ccd0);
+    border-bottom: 1px solid var(--ones-border, #e2e8f0);
     flex-shrink: 0;
   }
 
@@ -9669,7 +9678,7 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
     font-size: 14px;
     font-weight: 600;
     color: var(--ones-ink, #1a1a1a);
-    border: 1px solid var(--ones-border-strong, #9aa0a6);
+    border: 1px solid var(--ones-border-strong, #cbd5e1);
     background: var(--ones-field, #fff);
     border-radius: 0;
     box-sizing: border-box;
@@ -9703,7 +9712,7 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
     overflow-y: visible;
     padding: 0;
     background: var(--ones-surface, #fff);
-    border-bottom: 1px solid var(--ones-border, #c8ccd0);
+    border-bottom: 1px solid var(--ones-border, #e2e8f0);
   }
 
   .modal-doc.modal-doc-phone .doc-modal-fields .form-group-transfer-to {
@@ -9721,7 +9730,7 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
     min-height: 48px;
     border-radius: 0;
     font-size: 14px;
-    border: 1px solid var(--ones-border-strong, #9aa0a6);
+    border: 1px solid var(--ones-border-strong, #cbd5e1);
     background: var(--ones-field, #fff);
   }
 
@@ -9774,8 +9783,8 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
   .modal-doc.modal-doc-phone .doc-modal-fields .form-group {
     margin: 0;
     padding: 6px 10px 8px;
-    border-right: 1px solid var(--ones-border, #c8ccd0);
-    border-bottom: 1px solid var(--ones-border, #c8ccd0);
+    border-right: 1px solid var(--ones-border, #e2e8f0);
+    border-bottom: 1px solid var(--ones-border, #e2e8f0);
     min-width: 0;
   }
 
@@ -9800,7 +9809,7 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
     padding: 4px 8px;
     font-size: 14px;
     border-radius: 0;
-    border: 1px solid var(--ones-border-strong, #9aa0a6);
+    border: 1px solid var(--ones-border-strong, #cbd5e1);
     background: var(--ones-field, #fff);
   }
 
@@ -9822,7 +9831,7 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
     flex-direction: column;
     gap: 0;
     overflow: hidden;
-    background: var(--ones-bg, #eceff1);
+    background: var(--ones-bg, #f1f5f9);
   }
 
   .modal-doc.modal-doc-phone .doc-prihod-tabs {
@@ -9830,7 +9839,7 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
     margin: 0;
     padding: 6px 10px 0;
     background: var(--ones-surface, #fff);
-    border-bottom: 1px solid var(--ones-border, #c8ccd0);
+    border-bottom: 1px solid var(--ones-border, #e2e8f0);
   }
 
   .modal-doc.modal-doc-phone .doc-items-phone {
@@ -9849,13 +9858,13 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
     z-index: 3;
     padding: 8px 10px;
     background: var(--ones-surface, #fff);
-    border-bottom: 1px solid var(--ones-border, #c8ccd0);
+    border-bottom: 1px solid var(--ones-border, #e2e8f0);
   }
 
   .modal-doc.modal-doc-phone .product-select-market-add .product-select-trigger {
     min-height: 48px;
     border-radius: 0;
-    border-color: var(--ones-border-strong, #9aa0a6);
+    border-color: var(--ones-border-strong, #cbd5e1);
     background: var(--ones-field, #fff);
     font-size: 15px;
   }
@@ -9876,7 +9885,7 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
     margin: 8px 10px 0;
     padding: 10px;
     background: var(--ones-surface, #fff);
-    border: 1px solid var(--ones-border, #c8ccd0);
+    border: 1px solid var(--ones-border, #e2e8f0);
   }
 
   .modal-doc.modal-doc-phone .doc-items-phone-card.is-overstock,
@@ -9911,7 +9920,7 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
     height: 22px;
     margin-top: 8px;
     border-radius: 50%;
-    background: var(--ones-bg, #eceff1);
+    background: var(--ones-bg, #f1f5f9);
     color: var(--ones-muted, #6b7280);
     font-size: 12px;
     font-weight: 700;
@@ -9964,7 +9973,7 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
   .modal-doc.modal-doc-phone .doc-items-market-stepper {
     display: inline-flex;
     align-items: center;
-    border: 1px solid var(--ones-border-strong, #9aa0a6);
+    border: 1px solid var(--ones-border-strong, #cbd5e1);
     background: var(--ones-field, #fff);
   }
 
@@ -9984,8 +9993,8 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
     min-height: 40px;
     height: 40px;
     border: none;
-    border-left: 1px solid var(--ones-border, #c8ccd0);
-    border-right: 1px solid var(--ones-border, #c8ccd0);
+    border-left: 1px solid var(--ones-border, #e2e8f0);
+    border-right: 1px solid var(--ones-border, #e2e8f0);
     text-align: center;
     font-size: 16px;
     font-weight: 600;
@@ -10036,7 +10045,7 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
     padding: 4px 8px;
     font-size: 15px;
     border-radius: 0;
-    border: 1px solid var(--ones-border-strong, #9aa0a6);
+    border: 1px solid var(--ones-border-strong, #cbd5e1);
     width: 100%;
   }
 
@@ -10046,7 +10055,7 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
     gap: 0;
     padding: 8px 10px;
     background: var(--ones-surface, #fff);
-    border-top: 1px solid var(--ones-border, #c8ccd0);
+    border-top: 1px solid var(--ones-border, #e2e8f0);
   }
 
   .modal-doc.modal-doc-phone .doc-modal-footer-comment {
@@ -10059,14 +10068,14 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
     padding: 6px 8px;
     font-size: 13px;
     border-radius: 0;
-    border: 1px solid var(--ones-border, #c8ccd0);
+    border: 1px solid var(--ones-border, #e2e8f0);
     width: 100%;
     resize: none;
   }
 
   .modal-doc.modal-doc-phone .modal-footer {
     background: var(--ones-surface, #fff);
-    border-top: 1px solid var(--ones-border, #c8ccd0);
+    border-top: 1px solid var(--ones-border, #e2e8f0);
     padding: 8px 10px max(10px, env(safe-area-inset-bottom, 0px));
   }
 
@@ -10415,7 +10424,7 @@ html.inventory-phone-lock.inventory-modal-open .inventory-topbar-new {
 }
 
 .app-boot-screen {
-  background: #eceff1 !important;
+  background: #f1f5f9 !important;
   color: #1a1a1a;
 }
 
@@ -12033,7 +12042,7 @@ tr.product-row-highlight td:first-child {
   width: 12px;
   height: 12px;
   border: 1.5px solid #333;
-  border-radius: 2px;
+  border-radius: 10px;
   background: #fff;
   display: inline-block;
 }
@@ -17433,14 +17442,16 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
 @media (max-width: 768px) {
   /* Палитра 1С — всегда светлая на телефоне (даже при тёмной теме desktop) */
   .app-mobile-admin {
-    --ones-yellow: #f5c518;
-    --ones-yellow-soft: #fff6cc;
-    --ones-ink: #1a1a1a;
-    --ones-muted: #6b7280;
-    --ones-border: #c8ccd0;
-    --ones-border-strong: #9aa0a6;
+    --ones-yellow: #2563eb;
+    --ones-bar: #ffffff;
+    --ones-on-accent: #ffffff;
+    --ones-yellow-soft: #eff6ff;
+    --ones-ink: #0f172a;
+    --ones-muted: #64748b;
+    --ones-border: #e2e8f0;
+    --ones-border-strong: #cbd5e1;
     --ones-surface: #ffffff;
-    --ones-bg: #eceff1;
+    --ones-bg: #f1f5f9;
     --ones-teal: #1a9b8e;
     --ones-field: #ffffff;
     --surface: var(--ones-surface);
@@ -17451,7 +17462,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
     --border: var(--ones-border);
     --control-bg: var(--ones-field);
     --control-border: var(--ones-border-strong);
-    --control-radius: 2px;
+    --control-radius: 10px;
     --primary: var(--ones-yellow);
     --primary-text: var(--ones-ink);
     color: var(--ones-ink);
@@ -17464,7 +17475,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
     width: 100%;
     max-width: 100%;
     margin-left: 0;
-    background: var(--ones-bg, #eceff1);
+    background: var(--ones-bg, #f1f5f9);
   }
 
   .app-mobile-admin .main-topbar-mobile {
@@ -17473,10 +17484,11 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
     align-items: center;
     gap: 4px;
     padding: max(8px, env(safe-area-inset-top, 0px)) 10px 10px;
-    background: var(--ones-yellow);
+    background: var(--ones-bar, #fff);
     color: var(--ones-ink);
-    border-bottom: 1px solid color-mix(in srgb, #000 10%, var(--ones-yellow));
-  }
+    border-bottom: 1px solid var(--ones-border, #e2e8f0);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 6%);
+}
 
   .app-mobile-admin .main-topbar-spacer {
     width: 44px;
@@ -17533,8 +17545,8 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
     padding: 8px 12px;
     border: none;
     border-radius: 8px;
-    background: var(--ones-ink);
-    color: var(--ones-yellow);
+    background: var(--ones-yellow);
+    color: var(--ones-on-accent, #fff);
     font-size: 14px;
     font-weight: 700;
     cursor: pointer;
@@ -17596,8 +17608,8 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
 
   .app-mobile-admin .section-tab.is-active {
     background: var(--ones-yellow);
-    border-color: color-mix(in srgb, #000 12%, var(--ones-yellow));
-    color: var(--ones-ink);
+    border-color: var(--ones-yellow);
+    color: var(--ones-on-accent, #fff);
     font-weight: 700;
   }
 
@@ -17816,8 +17828,8 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   }
 
   .mobile-dock-item.is-active {
-    color: var(--ones-ink);
-    background: color-mix(in srgb, var(--ones-yellow) 36%, transparent);
+    color: var(--ones-yellow);
+    background: var(--ones-yellow-soft);
     font-weight: 650;
   }
 
@@ -17851,7 +17863,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
     margin-bottom: 12px;
     background: var(--ones-surface);
     border: 1px solid var(--ones-border-strong);
-    border-radius: 2px;
+    border-radius: 10px;
     box-shadow: none;
   }
 
@@ -17879,7 +17891,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
     min-height: 40px;
     padding: 8px 10px;
     border: 1px solid var(--ones-border-strong) !important;
-    border-radius: 2px !important;
+    border-radius: 10px !important;
     background: var(--ones-field) !important;
     color: var(--ones-ink) !important;
     box-shadow: none;
@@ -17909,7 +17921,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   }
 
   .app-mobile-admin .card {
-    border-radius: 2px;
+    border-radius: 10px;
     border: 1px solid var(--ones-border-strong);
     background: var(--ones-surface);
     box-shadow: none;
@@ -17929,9 +17941,9 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   .app-mobile-admin button.btn.primary,
   .app-mobile-admin .btn.btn-primary {
     background: var(--ones-yellow);
-    border: 1px solid color-mix(in srgb, #000 18%, var(--ones-yellow));
-    border-radius: 2px;
-    color: var(--ones-ink);
+    border: 1px solid var(--ones-yellow);
+    border-radius: 10px;
+    color: var(--ones-on-accent, #fff);
   }
 
   .app-mobile-admin .btn-primary:active,
@@ -17940,7 +17952,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   }
 
   .app-mobile-admin .page-header .btn-primary {
-    border-radius: 2px;
+    border-radius: 10px;
     min-height: 44px;
   }
 
@@ -17959,7 +17971,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   .docs-doc-card {
     display: flex;
     flex-direction: column;
-    border-bottom: 1px solid var(--ones-border, #c8ccd0);
+    border-bottom: 1px solid var(--ones-border, #e2e8f0);
     background: var(--ones-surface, #fff);
   }
 
@@ -18087,7 +18099,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
     padding: 8px 0 max(12px, env(safe-area-inset-bottom, 0px));
     background: var(--ones-surface, #fff);
     border-radius: 12px 12px 0 0;
-    border: 1px solid var(--ones-border-strong, #9aa0a6);
+    border: 1px solid var(--ones-border-strong, #cbd5e1);
     border-bottom: 0;
     box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.18);
   }
@@ -18097,12 +18109,12 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
     height: 4px;
     margin: 4px auto 10px;
     border-radius: 999px;
-    background: #c8ccd0;
+    background: #e2e8f0;
   }
 
   .mobile-more-account {
     padding: 0 16px 12px;
-    border-bottom: 1px solid var(--ones-border, #c8ccd0);
+    border-bottom: 1px solid var(--ones-border, #e2e8f0);
   }
 
   .mobile-more-branch {
@@ -18119,7 +18131,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
     min-height: 40px;
     padding: 8px 10px;
     border: 1px solid var(--ones-border-strong);
-    border-radius: 2px;
+    border-radius: 10px;
     background: #fff;
     color: var(--ones-ink);
     font-size: 15px;
@@ -18180,7 +18192,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
     color: var(--ones-ink);
     text-decoration: none;
     font-size: 15px;
-    border-bottom: 1px solid color-mix(in srgb, var(--ones-border, #c8ccd0) 70%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--ones-border, #e2e8f0) 70%, transparent);
   }
 
   .mobile-more-link:active,
@@ -18192,8 +18204,8 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
     margin: 8px 16px 0;
     min-height: 44px;
     border: 1px solid var(--ones-border-strong);
-    border-radius: 2px;
-    background: var(--ones-bg, #eceff1);
+    border-radius: 10px;
+    background: var(--ones-bg, #f1f5f9);
     color: var(--ones-ink);
     font-size: 15px;
     font-weight: 600;
@@ -18251,7 +18263,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
 .emp-cabinet {
   min-height: 100vh;
   min-height: 100dvh;
-  background: #eceff1;
+  background: #f1f5f9;
   color: #1a1a1a;
 }
 
@@ -18272,8 +18284,9 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
 }
 
 .emp-cabinet-top {
-  background: #f5c518;
+  background: var(--ones-bar, #fff);
   padding: 16px 18px 18px;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 6%);
 }
 
 .emp-cabinet-brand {
@@ -18398,7 +18411,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   justify-content: space-between;
   gap: 10px;
   padding-bottom: 10px;
-  border-bottom: 1px solid #eceff1;
+  border-bottom: 1px solid #f1f5f9;
 }
 
 .emp-cabinet-ledger li:last-child {
@@ -18460,14 +18473,16 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   .app-cashier-mode,
   .emp-cabinet,
   .login-page {
-    --ones-yellow: #f5c518;
-    --ones-yellow-soft: #fff6cc;
-    --ones-ink: #1a1a1a;
-    --ones-muted: #6b7280;
-    --ones-border: #c8ccd0;
-    --ones-border-strong: #9aa0a6;
+    --ones-yellow: #2563eb;
+    --ones-bar: #ffffff;
+    --ones-on-accent: #ffffff;
+    --ones-yellow-soft: #eff6ff;
+    --ones-ink: #0f172a;
+    --ones-muted: #64748b;
+    --ones-border: #e2e8f0;
+    --ones-border-strong: #cbd5e1;
     --ones-surface: #ffffff;
-    --ones-bg: #eceff1;
+    --ones-bg: #f1f5f9;
     --ones-teal: #1a9b8e;
     --ones-field: #ffffff;
     --surface: var(--ones-surface);
@@ -18479,7 +18494,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
     --border: var(--ones-border);
     --control-bg: var(--ones-field);
     --control-border: var(--ones-border-strong);
-    --control-radius: 2px;
+    --control-radius: 10px;
     --primary: var(--ones-yellow);
     --primary-hover: #e3b711;
     --primary-text: var(--ones-ink);
@@ -18500,10 +18515,10 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
     min-height: 48px;
     margin: 0;
     padding: max(8px, env(safe-area-inset-top, 0px)) 8px 8px;
-    background: var(--ones-yellow, #f5c518);
+    background: var(--ones-bar, #fff);
     color: var(--ones-ink, #1a1a1a);
     border: 0;
-    border-bottom: 1px solid color-mix(in srgb, #000 10%, var(--ones-yellow, #f5c518));
+    border-bottom: 1px solid var(--ones-border, #e2e8f0);
     border-radius: 0;
     box-shadow: none;
   }
@@ -18614,15 +18629,15 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   .app-mobile-admin .phone-app-setup-sheet,
   .warehouse-orders-mobile-shell .phone-app-setup-sheet,
   .app-cashier-mode .phone-app-setup-sheet {
-    border-radius: 2px;
-    border-color: var(--ones-border-strong, #9aa0a6);
+    border-radius: 10px;
+    border-color: var(--ones-border-strong, #cbd5e1);
     background: var(--ones-yellow-soft, #fff6cc);
   }
 
   .app-mobile-admin .phone-app-setup-icon,
   .warehouse-orders-mobile-shell .phone-app-setup-icon,
   .app-cashier-mode .phone-app-setup-icon {
-    border-radius: 2px;
+    border-radius: 10px;
     background: var(--ones-surface, #fff);
     color: var(--ones-ink, #1a1a1a);
   }
@@ -18630,9 +18645,9 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   .mobile-appbar .btn-ghost {
     min-height: 34px;
     padding: 6px 10px;
-    border: 1px solid color-mix(in srgb, #000 18%, var(--ones-yellow));
-    border-radius: 2px;
-    background: color-mix(in srgb, #fff 55%, var(--ones-yellow));
+    border: 1px solid var(--ones-border, #e2e8f0);
+    border-radius: 10px;
+    background: var(--ones-bg, #f1f5f9);
     color: var(--ones-ink);
     font-weight: 600;
   }
@@ -18667,8 +18682,8 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
 
   .warehouse-orders-mobile-nav-tab.active {
     background: var(--ones-yellow);
-    border-color: color-mix(in srgb, #000 12%, var(--ones-yellow));
-    color: var(--ones-ink);
+    border-color: var(--ones-yellow);
+    color: var(--ones-on-accent, #fff);
     font-weight: 700;
   }
 
@@ -18709,8 +18724,8 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
 
   .warehouse-orders-mobile-chip.active {
     background: var(--ones-yellow);
-    border-color: color-mix(in srgb, #000 12%, var(--ones-yellow));
-    color: var(--ones-ink);
+    border-color: var(--ones-yellow);
+    color: var(--ones-on-accent, #fff);
     font-weight: 700;
   }
 
@@ -18764,14 +18779,14 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
     padding: 10px 12px;
     margin-bottom: 10px;
     border: 1px solid var(--ones-border);
-    border-radius: 2px;
+    border-radius: 10px;
     background: var(--ones-surface);
     font-size: 16px;
   }
 
   .warehouse-prihod-item,
   .warehouse-orders-mobile-detail-body .card {
-    border-radius: 2px;
+    border-radius: 10px;
     border: 1px solid var(--ones-border-strong);
     background: var(--ones-surface);
     box-shadow: none;
@@ -18779,7 +18794,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
 
   .warehouse-prihod-readonly {
     border: 1px solid var(--ones-border);
-    border-radius: 2px;
+    border-radius: 10px;
     background: var(--ones-bg);
   }
 
@@ -18789,16 +18804,15 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   }
 
   .warehouse-prihod-fab {
-    border-radius: 2px;
-    border: 1px solid color-mix(in srgb, #000 18%, var(--ones-yellow));
+    border-radius: 10px;
+    border: 1px solid var(--ones-yellow);
     background: var(--ones-yellow);
-    color: var(--ones-ink);
+    color: var(--ones-on-accent, #fff);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
   }
 
-  /* жёлтый --primary нечитаем как заливка под белым текстом */
-  .snab-profile-avatar {
-    background: var(--ones-ink);
+    .snab-profile-avatar {
+    background: var(--ones-yellow-soft);
     color: var(--ones-yellow);
   }
 
@@ -18808,7 +18822,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
 
   .snab-profile-grid > div,
   .snab-profile-version {
-    border-radius: 2px;
+    border-radius: 10px;
     border-color: var(--ones-border-strong);
     background: var(--ones-surface);
   }
@@ -18822,7 +18836,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   .app-cashier-mode .cashier-page textarea {
     min-height: 40px;
     border: 1px solid var(--ones-border-strong);
-    border-radius: 2px;
+    border-radius: 10px;
     background: var(--ones-field);
     color: var(--ones-ink);
     box-shadow: none;
@@ -18842,9 +18856,9 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   .app-cashier-mode .cashier-page .btn-primary,
   .emp-cabinet .btn-primary {
     background: var(--ones-yellow);
-    border: 1px solid color-mix(in srgb, #000 18%, var(--ones-yellow));
-    border-radius: 2px;
-    color: var(--ones-ink);
+    border: 1px solid var(--ones-yellow);
+    border-radius: 10px;
+    color: var(--ones-on-accent, #fff);
     box-shadow: none;
   }
 
@@ -18856,7 +18870,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   .warehouse-orders-mobile-shell .btn-ghost,
   .app-cashier-mode .cashier-page .btn-ghost,
   .emp-cabinet .btn-ghost {
-    border-radius: 2px;
+    border-radius: 10px;
     border-color: var(--ones-border-strong);
     background: var(--ones-field);
     color: var(--ones-ink);
@@ -18901,7 +18915,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
     padding: 8px 10px;
     justify-content: flex-start;
     background: var(--ones-surface);
-    border-top: 1px solid color-mix(in srgb, #000 10%, var(--ones-yellow));
+    border-top: 1px solid var(--ones-border, #e2e8f0);
   }
 
   .app-cashier-mode .cashier-workspace {
@@ -18944,8 +18958,8 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   .app-cashier-mode .cashier-side-btn.is-active[data-side="income"],
   .app-cashier-mode .cashier-side-btn.is-active[data-side="expense"] {
     background: var(--ones-yellow);
-    border-color: color-mix(in srgb, #000 12%, var(--ones-yellow));
-    color: var(--ones-ink);
+    border-color: var(--ones-yellow);
+    color: var(--ones-on-accent, #fff);
   }
 
   .app-cashier-mode .cashier-article-chip {
@@ -18958,8 +18972,8 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   .app-cashier-mode .cashier-article-chip.selected[data-side="income"],
   .app-cashier-mode .cashier-article-chip.selected[data-side="expense"] {
     background: var(--ones-yellow);
-    border-color: color-mix(in srgb, #000 12%, var(--ones-yellow));
-    color: var(--ones-ink);
+    border-color: var(--ones-yellow);
+    color: var(--ones-on-accent, #fff);
     font-weight: 700;
   }
 
@@ -18973,7 +18987,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   }
 
   .app-cashier-mode .cashier-kpi-pill {
-    border-radius: 2px;
+    border-radius: 10px;
     border: 1px solid var(--ones-border);
     background: var(--ones-bg);
   }
@@ -18996,7 +19010,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   .login-card {
     padding: 20px 16px 24px;
     border: 1px solid var(--ones-border-strong);
-    border-radius: 2px;
+    border-radius: 10px;
     background: var(--ones-surface);
     box-shadow: none;
   }
@@ -19010,21 +19024,21 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   .login-page input:not([type="checkbox"]):not([type="radio"]) {
     min-height: 44px;
     border: 1px solid var(--ones-border-strong);
-    border-radius: 2px;
+    border-radius: 10px;
     background: var(--ones-field);
     color: var(--ones-ink);
   }
 
   .login-page .btn-primary {
     background: var(--ones-yellow);
-    border: 1px solid color-mix(in srgb, #000 18%, var(--ones-yellow));
-    border-radius: 2px;
-    color: var(--ones-ink);
+    border: 1px solid var(--ones-yellow);
+    border-radius: 10px;
+    color: var(--ones-on-accent, #fff);
     box-shadow: none;
   }
 
   .login-account-btn {
-    border-radius: 2px;
+    border-radius: 10px;
     border-color: var(--ones-border);
     background: var(--ones-bg);
   }
@@ -19035,13 +19049,14 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
     margin: -8px -12px 12px;
     min-height: 48px;
     padding: max(8px, env(safe-area-inset-top, 0px)) 10px 8px;
-    background: var(--ones-yellow);
-    border-bottom: 1px solid color-mix(in srgb, #000 10%, var(--ones-yellow));
-  }
+    background: var(--ones-bar, #fff);
+    border-bottom: 1px solid var(--ones-border, #e2e8f0);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 6%);
+}
 
   .app-cashier-mode .emp-cabinet-embed-bar .btn {
-    border-color: color-mix(in srgb, #000 18%, var(--ones-yellow));
-    background: color-mix(in srgb, #fff 55%, var(--ones-yellow));
+    border-color: var(--ones-border, #e2e8f0);
+    background: var(--ones-bg, #f1f5f9);
     color: var(--ones-ink);
   }
 
@@ -19071,7 +19086,7 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
 
   .emp-cabinet-card,
   .emp-cabinet-kpi {
-    border-radius: 2px;
+    border-radius: 10px;
     border: 1px solid var(--ones-border);
     background: var(--ones-surface);
   }
@@ -19825,14 +19840,14 @@ html.public-shop-lock .warehouse-orders-mobile-shell {
   align-items: flex-start;
   padding: 14px 12px;
   border-radius: 8px;
-  border: 1.5px dashed color-mix(in srgb, #f5c518 70%, #c8ccd0);
-  background: color-mix(in srgb, #f5c518 12%, #fff);
+  border: 1.5px dashed color-mix(in srgb, #2563eb 70%, #e2e8f0);
+  background: color-mix(in srgb, #2563eb 12%, #fff);
   cursor: pointer;
   color: inherit;
 }
 .tg-prihod-media-attach:hover {
-  border-color: #f5c518;
-  background: color-mix(in srgb, #f5c518 18%, #fff);
+  border-color: #2563eb;
+  background: color-mix(in srgb, #2563eb 18%, #fff);
 }
 .tg-prihod-media-attach.is-busy {
   opacity: 0.7;

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#f5c518" />
+    <meta name="theme-color" content="#ffffff" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <!-- default = светлая полоса статуса; black-translucent давал чёрный экран при старте PWA -->
@@ -16,13 +16,13 @@
       /* Ранний светлый фон до CSS — иначе PWA/standalone мигает чёрным */
       html, body {
         margin: 0;
-        background: #eceff1;
+        background: #f1f5f9;
         color: #1a1a1a;
       }
       #root {
         min-height: 100vh;
         min-height: 100dvh;
-        background: #eceff1;
+        background: #f1f5f9;
       }
     </style>
     <script>
@@ -38,7 +38,7 @@
         document.documentElement.setAttribute('data-theme', t);
         document.documentElement.style.colorScheme = t;
         if (standalone || phone) {
-          document.documentElement.style.background = '#eceff1';
+          document.documentElement.style.background = '#f1f5f9';
         }
       } catch (e) {
         document.documentElement.setAttribute('data-theme', 'light');

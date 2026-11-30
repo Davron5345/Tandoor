@@ -26,6 +26,7 @@ const StaffTracking = lazyPage(() => import('./pages/StaffTracking'));
 const Razdelka = lazyPage(() => import('./pages/Razdelka'));
 const DishSales = lazyPage(() => import('./pages/DishSales'));
 const Inventory = lazyPage(() => import('./pages/Inventory'));
+const InventoryMonth = lazyPage(() => import('./pages/InventoryMonth'));
 const Calculations = lazyPage(() => import('./pages/Calculations'));
 const Reports = lazyPage(() => import('./pages/Reports'));
 const OpeningBalance = lazyPage(() => import('./pages/OpeningBalance'));
@@ -133,7 +134,8 @@ function buildAppNav(user) {
 
   const productionNav = filterNavItems(user, [
     { to: '/razdelka', label: 'Разделка', perm: 'documents.razdelka' },
-    { to: '/inventory', label: 'Инвентаризация', perm: 'documents.inventory' },
+    { to: '/inventory', label: 'Инвентаризация', perm: 'documents.inventory', end: true },
+    { to: '/inventory/month', label: 'Пересчёт месяца', perm: 'documents.inventory' },
     { to: '/calculations', label: 'Калькуляции', perm: 'calculations.view' },
     { to: '/transfer', label: 'Перемещение', perm: 'documents.transfer' },
   ]);
@@ -1109,6 +1111,7 @@ function AppContent() {
           <Route path="/dish-sales" element={hasPermission(user, 'documents.dish_sale') ? <DishSales /> : <Navigate to="/" />} />
           <Route path="/razdelka" element={hasPermission(user, 'documents.razdelka') ? <Razdelka /> : <Navigate to="/" />} />
           <Route path="/inventory" element={hasPermission(user, 'documents.inventory') ? <Inventory /> : <Navigate to="/" />} />
+          <Route path="/inventory/month" element={hasPermission(user, 'documents.inventory') ? <InventoryMonth /> : <Navigate to="/" />} />
           <Route path="/calculations" element={hasPermission(user, 'calculations.view') ? <Calculations /> : <Navigate to="/" />} />
           <Route path="/reports/*" element={hasPermission(user, 'reports.view') ? <Reports /> : <Navigate to="/" />} />
           <Route path="/opening-balance" element={canViewOpeningBalance ? <OpeningBalance /> : <Navigate to="/" />} />

@@ -538,6 +538,7 @@ function migrateSchema() {
   migrateDocumentItemNetWeight();
   migrateDocumentItemSortOrder();
   migrateDocumentItemBookQty();
+  migrateDocumentItemCounted();
   migrateDocumentExtraCosts();
   migrateShopOrderDocument();
   migrateCalculationKind();
@@ -1340,6 +1341,18 @@ function migrateDocumentItemNetWeight() {
   const done = queryOne("SELECT value FROM settings WHERE key = 'document_item_net_weight_v1'");
   if (!done) {
     run("INSERT OR REPLACE INTO settings (key, value) VALUES ('document_item_net_weight_v1', '1')");
+    saveDb();
+  }
+}
+
+function migrateDocumentItemCounted() {
+  const itemCols = queryAll('PRAGMA table_info(document_items)').map((c) => c.name);
+  if (!itemCols.includes('counted')) {
+    run('ALTER TABLE document_items ADD COLUMN counted INTEGER DEFAULT 0');
+  }
+  const done = queryOne("SELECT value FROM settings WHERE key = 'document_item_counted_v1'");
+  if (!done) {
+    run("INSERT OR REPLACE INTO settings (key, value) VALUES ('document_item_counted_v1', '1')");
     saveDb();
   }
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   api,
   formatDate,
@@ -256,6 +257,7 @@ function mapInventoryFormItem(item) {
     quantity: qtyField(item.quantity),
     net_weight: Number.isFinite(net) && net > 0 ? String(net) : qtyField(item.net_weight),
     unit_cost: Number(item.unit_cost) || Number(item.price) || 0,
+    counted: item.counted ? 1 : 0,
   };
 }
 
@@ -718,6 +720,7 @@ function InventoryLineCard({
 export default function Inventory() {
   const { user } = useAuth();
   const { branchId, branchName } = useBranch();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { show, Toast } = useToast();
   const canEdit = hasPermission(user, 'documents.edit') && hasPermission(user, 'documents.inventory');
   const canConfirm = hasPermission(user, 'documents.confirm') && canEdit;
@@ -1285,7 +1288,7 @@ export default function Inventory() {
     const quantity = normalizeQuantityInput(value);
     setForm((prev) => ({
       ...prev,
-      items: prev.items.map((item, i) => (i === idx ? { ...item, quantity } : item)),
+      items: prev.items.map((item, i) => (i === idx ? { ...item, quantity, counted: 1 } : item)),
     }));
   };
 
@@ -1325,6 +1328,7 @@ export default function Inventory() {
       net_weight: lineNet(i) > 0 ? lineNet(i) : null,
       unit_cost: lineCost(i),
       price: lineCost(i),
+      counted: i.counted ? 1 : 0,
     }));
 
   const save = async (andConfirm = false) => {
@@ -1452,6 +1456,19 @@ export default function Inventory() {
     ? `Инвентаризация №${form.number || ''}`
     : 'Новая инвентаризация';
 
+  // ?open={id} — открыть документ (ссылка из «Пересчёта месяца»)
+  const openParam = searchParams.get('open');
+  useEffect(() => {
+    if (!openParam) return;
+    openDoc(openParam, false);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('open');
+      return next;
+    }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openParam]);
+
   return (
     <div className={`inventory-page${canEdit ? ' inventory-page--fab' : ''}`}>
       {Toast}
@@ -1469,11 +1486,14 @@ export default function Inventory() {
           <p className="inventory-page-lead">Сверка факта с учётом по отделу</p>
           <BranchChip>{branchName}</BranchChip>
         </div>
-        {canEdit && (
-          <button type="button" className="btn btn-primary inventory-new-btn" onClick={openCreate}>
-            <IconPlus /> Новый
-          </button>
-        )}
+        <div className="inventory-page-actions">
+          <Link to="/inventory/month" className="btn btn-ghost">Пересчёт месяца</Link>
+          {canEdit && (
+            <button type="button" className="btn btn-primary inventory-new-btn" onClick={openCreate}>
+              <IconPlus /> Новый
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="card inventory-list-panel">

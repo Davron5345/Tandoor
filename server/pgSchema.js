@@ -31,6 +31,7 @@ export const PG_MIGRATION_SETTINGS_KEYS = [
   'document_item_net_weight_v1',
   'document_item_sort_order_v1',
   'document_item_book_qty_v1',
+  'document_item_counted_v1',
   'document_extra_costs_v1',
   'must_change_pwd_v1',
   'opening_balance_docs_v1',
@@ -374,6 +375,7 @@ CREATE TABLE IF NOT EXISTS document_items (
   net_weight DOUBLE PRECISION,
   sort_order INTEGER DEFAULT 0,
   book_qty DOUBLE PRECISION DEFAULT 0,
+  counted INTEGER DEFAULT 0,
   ai_confirmed INTEGER DEFAULT 1,
   ai_raw_name TEXT
 );

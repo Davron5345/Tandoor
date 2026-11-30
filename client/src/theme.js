@@ -26,7 +26,7 @@ export function applyTheme(theme) {
       /* ignore */
     }
     if (phone || standalone || safeTheme === 'light') {
-      meta.setAttribute('content', '#f5c518');
+      meta.setAttribute('content', '#ffffff');
     } else {
       meta.setAttribute('content', '#0f1419');
     }

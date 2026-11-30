@@ -89,6 +89,7 @@ export function normalizeInventoryItems(items) {
       unit_cost: cost,
       amount,
       cost_amount: amount,
+      counted: item.counted ? 1 : 0,
     };
   });
 }
@@ -132,6 +133,7 @@ export function inventoryItemFromStoredRow(row) {
     price: Number(row.price ?? row.unit_cost) || 0,
     amount: Number(row.amount) || 0,
     cost_amount: Number(row.cost_amount ?? row.amount) || 0,
+    counted: row.counted ? 1 : 0,
   };
 }
 
@@ -716,9 +718,9 @@ export function persistInventoryItems(documentId, items) {
     run(`
       INSERT INTO document_items (
         id, document_id, product_id, variant_id, quantity, price, amount,
-        item_role, unit_cost, cost_amount, book_qty, net_weight, sort_order
+        item_role, unit_cost, cost_amount, book_qty, net_weight, sort_order, counted
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'input', ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'input', ?, ?, ?, ?, ?, ?)
     `, [
       uuidv4(),
       documentId,
@@ -732,6 +734,7 @@ export function persistInventoryItems(documentId, items) {
       item.book_qty,
       item.net_weight ?? null,
       idx,
+      item.counted ? 1 : 0,
     ]);
   });
 }

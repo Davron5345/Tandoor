@@ -77,6 +77,7 @@ async function ensureBootstrap() {
   await execRaw('ALTER TABLE document_items ADD COLUMN IF NOT EXISTS net_weight DOUBLE PRECISION');
   await execRaw('ALTER TABLE document_items ADD COLUMN IF NOT EXISTS sort_order INTEGER DEFAULT 0');
   await execRaw('ALTER TABLE document_items ADD COLUMN IF NOT EXISTS book_qty DOUBLE PRECISION DEFAULT 0');
+  await execRaw('ALTER TABLE document_items ADD COLUMN IF NOT EXISTS counted INTEGER DEFAULT 0');
   await execRaw('ALTER TABLE counterparties ADD COLUMN IF NOT EXISTS inn TEXT');
   await execRaw('ALTER TABLE products ADD COLUMN IF NOT EXISTS keywords TEXT');
   await execRaw('ALTER TABLE payments ADD COLUMN IF NOT EXISTS external_ref TEXT');
