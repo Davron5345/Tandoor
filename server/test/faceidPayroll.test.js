@@ -84,6 +84,24 @@ test('payroll accrue and partial pay accumulates debt', async () => {
   });
   assert.equal(again.balance, 900000);
 
+  // P&L по начислению: начислено 1 500 000, выплаты 600 000 — не расход (погашение долга)
+  const { createPayment } = await import('../services/payments.js');
+  const { cashArticleId } = await import('../cashArticleDefaults.js');
+  // Ручной кассовый расход «Зарплата» без ведомости — остаётся расходом
+  createPayment({
+    type: 'other_expense', amount: 70000, date: '2026-09-20', article_id: cashArticleId('main', 'exp_salary'),
+  }, null, 'main', 'admin');
+  const { getPnLReport } = await import('../services/reports.js');
+  const pnl = getPnLReport('main', '2026-09-20', '2026-09-20');
+  const accrualItem = pnl.operating_expenses.items.find((i) => i.source === 'payroll_accrual');
+  assert.equal(accrualItem?.amount, 1500000);
+  const cashSalary = pnl.operating_expenses.items.find((i) => i.code === 'exp_salary' && !i.source);
+  assert.equal(cashSalary?.amount, 70000);
+  assert.equal(pnl.operating_expenses.total, 1570000);
+
+  const { getBusinessBalanceSummary } = await import('../openingBalance.js');
+  assert.equal(getBusinessBalanceSummary('main').payroll_debt, 900000);
+
   const afterPay = payroll.listPayrollEmployees('main');
   assert.ok(afterPay.departments.some((d) => d.name === 'Кухня'));
   assert.equal(afterPay.total_debt, 900000);

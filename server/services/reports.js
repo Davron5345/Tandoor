@@ -1056,6 +1056,7 @@ export function getPnLReport(branchId = DEFAULT_BRANCH_ID, dateFrom = null, date
     ${payDateFilter}
       AND (ca.code IS NULL OR ca.code != ?)
       AND NOT ${counterpartySettlementSql('client')}
+      AND NOT EXISTS (SELECT 1 FROM payroll_ledger pl WHERE pl.payment_id = p.id)
     GROUP BY ca.id, ca.code, ca.name
     ORDER BY amount DESC, ca.name ASC
   `, [...payParams, PURCHASE_ARTICLE_CODE]);
@@ -1110,6 +1111,17 @@ export function getPnLReport(branchId = DEFAULT_BRANCH_ID, dateFrom = null, date
   `, remainderParams);
   const remainderShortage = remainderRows.reduce((s, r) => s + (Number(r.amount) || 0), 0);
 
+  // Зарплата по начислению: начисления ведомости — расход периода;
+  // выплаты из ведомости (payroll_ledger.payment_id) — погашение долга, исключены выше.
+  const payrollParams = [branchId];
+  const payrollDateFilter = buildDateFilter('pl.date', dateFrom, dateTo, payrollParams);
+  const payrollAccrued = Number(queryOne(`
+    SELECT COALESCE(SUM(pl.amount), 0) as v
+    FROM payroll_ledger pl
+    WHERE pl.branch_id = ? AND pl.entry_type = 'accrual'
+    ${payrollDateFilter}
+  `, payrollParams)?.v) || 0;
+
   // Корректировки долга из НС («Долг на дату» + «Разницу в P&L»):
   // рост долга поставщику / падение долга клиента — расход, обратное — доход.
   const obParams = [branchId];
@@ -1142,7 +1154,7 @@ export function getPnLReport(branchId = DEFAULT_BRANCH_ID, dateFrom = null, date
   const grossProfit = revenue - cogs;
   const grossMarginPct = revenue > 0 ? Math.round((grossProfit / revenue) * 10000) / 100 : 0;
   const operatingExpenses = expenseRows.reduce((s, r) => s + (r.amount || 0), 0)
-    + inventoryShortage + remainderShortage + obAdjustExpense;
+    + inventoryShortage + remainderShortage + obAdjustExpense + payrollAccrued;
   const otherIncome = incomeRows.reduce((s, r) => s + (r.amount || 0), 0) + inventorySurplus + obAdjustIncome;
   const netProfit = grossProfit - operatingExpenses + otherIncome;
   const missingCostLines = cogsSalesRow?.missing_cost_lines || 0;
@@ -1187,6 +1199,9 @@ export function getPnLReport(branchId = DEFAULT_BRANCH_ID, dateFrom = null, date
           })),
         ...(inventoryShortage > 0
           ? [{ code: 'inventory', name: 'Инвентаризация', amount: inventoryShortage, source: 'inventory' }]
+          : []),
+        ...(payrollAccrued > 0
+          ? [{ code: 'exp_salary', name: 'Зарплата (начислено по ведомости)', amount: payrollAccrued, source: 'payroll_accrual' }]
           : []),
         ...obAdjustExpenseRows.map((r) => ({
           code: r.code || 'exp_supplier_adjust',

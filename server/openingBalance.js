@@ -82,6 +82,11 @@ export function getBusinessBalanceSummary(branchId = DEFAULT_BRANCH_ID) {
   const debtors = splitBalances(getDebtorsReport(branchId, true, true).rows);
   const creditors = splitBalances(getCreditorsReport(branchId, true, true).rows);
   const money = getMoneyBalances(branchId);
+  // Долг по зарплате: остаток ведомости (начислено − выплачено), положительные балансы
+  const payrollDebt = Number(queryOne(
+    'SELECT COALESCE(SUM(CASE WHEN balance > 0 THEN balance ELSE 0 END), 0) as v FROM payroll_employees WHERE branch_id = ?',
+    [branchId],
+  )?.v) || 0;
 
   return {
     opening_document_totals: opening,
@@ -109,9 +114,11 @@ export function getBusinessBalanceSummary(branchId = DEFAULT_BRANCH_ID) {
       opening_from_docs: opening.creditors,
     },
     money,
+    payroll_debt: payrollDebt,
     net_position: stockValue
       + debtors.positive - debtors.negative
       - creditors.positive + creditors.negative
+      - payrollDebt
       + money.current_total,
   };
 }

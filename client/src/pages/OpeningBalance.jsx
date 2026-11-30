@@ -1102,6 +1102,9 @@ export default function OpeningBalance() {
                 {(summary.creditors?.prepaid || 0) > 0 && (
                   <span className="stock-kpi-hint">авансы поставщикам {formatMoney(summary.creditors.prepaid)}</span>
                 )}
+                {(summary.payroll_debt || 0) > 0 && (
+                  <span className="stock-kpi-hint">+ долг по зарплате {formatMoney(summary.payroll_debt)}</span>
+                )}
               </div>
               <div className="stat-card">
                 <span className="label">Касса</span>
