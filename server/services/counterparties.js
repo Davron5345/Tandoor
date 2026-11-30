@@ -42,8 +42,8 @@ export function assertCounterpartyBranch(counterpartyId, branchId, docType = nul
 
 export function createCounterparty(data, branchId = DEFAULT_BRANCH_ID) {
   const id = uuidv4();
-  const openingBalance = Number(data.opening_balance);
-  const safeOpening = Number.isFinite(openingBalance) ? openingBalance : 0;
+  assertNoLegacyOpeningBalance(data.opening_balance, 0);
+  const safeOpening = 0;
   run(`
     INSERT INTO counterparties (id, name, type, phone, email, telegram_chat_id, address, notes, branch_id, opening_balance, inn)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -55,6 +55,17 @@ export function createCounterparty(data, branchId = DEFAULT_BRANCH_ID) {
   return queryOne('SELECT * FROM counterparties WHERE id = ?', [id]);
 }
 
+const LEGACY_BALANCE_ERROR = 'Сальдо в карточке контрагента больше не редактируется — долг на дату вводится документом «Начальное сальдо»';
+
+/** Разрешаем только «не прислали» или то же значение, что уже лежит в поле. */
+function assertNoLegacyOpeningBalance(value, current) {
+  if (value === undefined || value === null || value === '') return;
+  const n = Number(value);
+  if (!Number.isFinite(n) || Math.abs(n - (Number(current) || 0)) > 0.005) {
+    throw new Error(LEGACY_BALANCE_ERROR);
+  }
+}
+
 function normalizeCounterpartyInn(value) {
   const digits = String(value || '').replace(/\D/g, '');
   return digits.length === 9 ? digits : (value ? String(value).trim() : null);
@@ -63,10 +74,9 @@ function normalizeCounterpartyInn(value) {
 export function updateCounterparty(id, data, branchId = DEFAULT_BRANCH_ID) {
   const existing = getCounterparty(id, branchId);
   if (!existing) throw new Error('Контрагент не найден');
-  const openingBalance = data.opening_balance !== undefined
-    ? Number(data.opening_balance)
-    : (existing.opening_balance || 0);
-  if (!Number.isFinite(openingBalance)) throw new Error('Некорректное начальное сальдо');
+  // Старое поле «Сальдо» только читается; ввод долга — документом «Начальное сальдо»
+  const openingBalance = Number(existing.opening_balance) || 0;
+  assertNoLegacyOpeningBalance(data.opening_balance, openingBalance);
   const inn = data.inn !== undefined ? normalizeCounterpartyInn(data.inn) : existing.inn;
   run(`
     UPDATE counterparties

@@ -1,4 +1,4 @@
-import { formatPriceInput, parsePriceInput } from '../api';
+import { formatMoney } from '../api';
 import { formatUzPhone } from '../phoneFormat';
 
 export default function CounterpartyFormFields({ form, setForm, lockType = null }) {
@@ -63,18 +63,15 @@ export default function CounterpartyFormFields({ form, setForm, lockType = null 
         <label>Адрес</label>
         <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
       </div>
-      <div className="form-group">
-        <label title="Удобнее задавать в документе «Начальное сальдо»">Сальдо</label>
-        <input
-          type="text"
-          inputMode="numeric"
-          value={formatPriceInput(form.opening_balance ?? 0)}
-          onChange={(e) => setForm({
-            ...form,
-            opening_balance: parsePriceInput(e.target.value) ?? 0,
-          })}
-        />
-      </div>
+      {Math.abs(Number(form.opening_balance) || 0) > 0.005 && (
+        <div className="form-group">
+          <label>Старое сальдо</label>
+          <input type="text" value={formatMoney(form.opening_balance)} readOnly disabled />
+          <small className="text-muted">
+            Только чтение. Перенесите в документ на странице «Начальное сальдо».
+          </small>
+        </div>
+      )}
       <div className="form-group full">
         <label>Заметки</label>
         <input

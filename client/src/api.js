@@ -233,6 +233,11 @@ export const api = {
     body: JSON.stringify({ source }),
   }),
   getOpeningBalance: () => request('/opening-balance'),
+  getLegacyCounterpartyBalances: () => request('/opening-balance/legacy-counterparty'),
+  transferLegacyCounterpartyBalances: (counterpartyId = null) => request('/opening-balance/legacy-counterparty/transfer', {
+    method: 'POST',
+    body: JSON.stringify(counterpartyId ? { counterparty_id: counterpartyId } : {}),
+  }),
   getPeriodLock: () => request('/period-lock'),
   setPeriodLock: (lockedUntil) => request('/period-lock', {
     method: 'PUT',
@@ -385,8 +390,9 @@ export const api = {
     method: 'POST',
     body: JSON.stringify({ target_id: targetId }),
   }),
-  createCounterparty: (data) => request('/counterparties', { method: 'POST', body: JSON.stringify(data) }),
-  updateCounterparty: (id, data) => request(`/counterparties/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  // Старое поле «Сальдо» (opening_balance) только читается — не отправляем
+  createCounterparty: ({ opening_balance: _ob, ...data }) => request('/counterparties', { method: 'POST', body: JSON.stringify(data) }),
+  updateCounterparty: (id, { opening_balance: _ob, ...data }) => request(`/counterparties/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteCounterparty: (id) => request(`/counterparties/${id}`, { method: 'DELETE' }),
   parseStatementRequisites: async (file) => {
     const form = new FormData();

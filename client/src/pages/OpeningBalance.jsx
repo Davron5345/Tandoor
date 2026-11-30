@@ -306,6 +306,8 @@ export default function OpeningBalance() {
   const [periodLock, setPeriodLockState] = useState(null);
   const [periodLockInput, setPeriodLockInput] = useState('');
   const [periodLockSaving, setPeriodLockSaving] = useState(false);
+  const [legacyBalances, setLegacyBalances] = useState([]);
+  const [legacyTransferring, setLegacyTransferring] = useState(false);
   const [debtPreview, setDebtPreview] = useState({});
   const openParamConsumed = useRef(null);
 
@@ -314,10 +316,12 @@ export default function OpeningBalance() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [data, lock] = await Promise.all([
+      const [data, lock, legacy] = await Promise.all([
         api.getOpeningBalance(),
         api.getPeriodLock().catch(() => ({ locked_until: null })),
+        api.getLegacyCounterpartyBalances().catch(() => ({ items: [] })),
       ]);
+      setLegacyBalances(legacy?.items || []);
       setSummary(data.summary);
       setDocuments(data.documents || []);
       setPeriodLockState(lock?.locked_until || null);
@@ -330,6 +334,20 @@ export default function OpeningBalance() {
   }, [branchId, show]);
 
   useEffect(() => { load(); }, [load]);
+
+  const transferLegacyBalances = async () => {
+    if (!window.confirm('Перенести старое сальдо из карточек контрагентов в проведённый документ «Начальное сальдо»? Суммы долгов не изменятся.')) return;
+    setLegacyTransferring(true);
+    try {
+      const res = await api.transferLegacyCounterpartyBalances();
+      show(`Создан документ №${res.document?.number || ''}: перенесено ${res.transferred}`, 'success');
+      await load();
+    } catch (e) {
+      show(e.message, 'error');
+    } finally {
+      setLegacyTransferring(false);
+    }
+  };
 
   useEffect(() => {
     Promise.all([
@@ -1128,6 +1146,30 @@ export default function OpeningBalance() {
                   <span className="stock-kpi-hint">проведите документ</span>
                 )}
               </div>
+            </div>
+          )}
+
+          {legacyBalances.length > 0 && (
+            <div className="card ob-period-lock ob-legacy-balance">
+              <div className="ob-period-lock-text">
+                <strong>Старое сальдо в карточках контрагентов</strong>
+                <span className="report-meta">
+                  {`${legacyBalances.length} шт.: ${legacyBalances.slice(0, 3).map((r) => `${r.name} ${formatMoney(r.opening_balance)}`).join(', ')}${legacyBalances.length > 3 ? '…' : ''}. `}
+                  Это поле больше не редактируется. Перенесите его в документ начального сальдо — долги не изменятся.
+                </span>
+              </div>
+              {canEdit && (
+                <div className="ob-period-lock-controls">
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={legacyTransferring}
+                    onClick={transferLegacyBalances}
+                  >
+                    Перенести в документ
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

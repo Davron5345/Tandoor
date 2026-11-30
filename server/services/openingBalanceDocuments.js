@@ -14,6 +14,7 @@ import { assertBankAccountInBranch } from './bankAccounts.js';
 import { addDocumentHistory } from '../documentSnapshot.js';
 import { getCounterpartyDebtAsOf } from './reports.js';
 import { assertPeriodOpen } from '../periodLock.js';
+import { addDaysIso, todayIso } from '../localDate.js';
 import { ensureDefaultCashArticle } from '../cashArticles.js';
 import { SUPPLIER_ADJUST_ARTICLE_CODE } from '../cashArticleDefaults.js';
 
@@ -568,4 +569,77 @@ export function getCounterpartyOpeningFromDocs(counterpartyId, branchId, lineTyp
     WHERE d.type = 'opening_balance' AND d.status = 'confirmed' AND d.branch_id = ?
       AND obl.counterparty_id = ? AND obl.line_type = ?
   `, [branchId, counterpartyId, lineType])?.v || 0;
+}
+
+/** Контрагенты филиала с ненулевым старым полем «Сальдо» (counterparties.opening_balance). */
+export function listLegacyCounterpartyBalances(branchId = DEFAULT_BRANCH_ID) {
+  return queryAll(
+    `SELECT id, name, type, opening_balance FROM counterparties
+     WHERE branch_id = ? AND ABS(COALESCE(opening_balance, 0)) > 0.005
+     ORDER BY type, name`,
+    [branchId],
+  ).map((row) => ({ ...row, opening_balance: Number(row.opening_balance) || 0 }));
+}
+
+/**
+ * Переносит старое поле «Сальдо» контрагента в проведённый документ начального сальдо
+ * (строки debtor/creditor, режим add) и обнуляет поле. Цифры долгов не меняются:
+ * дата документа — день до первой операции филиала (в акте сверки сумма остаётся входящим сальдо).
+ * Период не проверяется: сумма только переезжает из поля в документ.
+ */
+export function transferLegacyCounterpartyBalances(branchId = DEFAULT_BRANCH_ID, userId = null, opts = {}) {
+  let rows = listLegacyCounterpartyBalances(branchId);
+  if (opts.counterparty_id) rows = rows.filter((r) => r.id === opts.counterparty_id);
+  if (rows.length === 0) throw new Error('Нет контрагентов со старым сальдо для переноса');
+
+  // Первая операция филиала (не НС): старое сальдо было «вне времени», ставим его в самое начало учёта
+  const firstDoc = queryOne(
+    `SELECT MIN(date) AS d FROM documents
+     WHERE branch_id = ? AND type <> 'opening_balance' AND status <> 'cancelled'`,
+    [branchId],
+  )?.d;
+  const firstPay = queryOne(
+    `SELECT MIN(date) AS d FROM payments
+     WHERE branch_id = ? OR (branch_id IS NULL AND ? = ?)`,
+    [branchId, branchId, DEFAULT_BRANCH_ID],
+  )?.d;
+  const candidates = [firstDoc, firstPay]
+    .map((d) => (d ? String(d).slice(0, 10) : null))
+    .filter((d) => d && /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .sort();
+  // День до первой операции: в акте сверки сумма остаётся во «входящем» сальдо
+  const date = candidates[0] ? addDaysIso(candidates[0], -1) : todayIso();
+
+  const lines = rows.map((r) => ({
+    line_type: r.type === 'supplier' ? 'creditor' : 'debtor',
+    product_id: null,
+    variant_id: null,
+    department_id: null,
+    counterparty_id: r.id,
+    bank_account_id: null,
+    quantity: 0,
+    unit_cost: 0,
+    amount: r.opening_balance,
+    comment: 'Перенос из карточки контрагента',
+    balance_mode: 'add',
+    target_amount: null,
+  }));
+
+  const id = uuidv4();
+  transaction(() => {
+    run(
+      `INSERT INTO documents
+        (id, number, type, date, comment, branch_id, total_amount, status)
+       VALUES (?, ?, 'opening_balance', ?, ?, ?, ?, 'confirmed')`,
+      [id, generateDocNumber(branchId), date, 'Перенос старого сальдо из карточек контрагентов', branchId, calcTotal(lines)],
+    );
+    insertLines(id, lines);
+    for (const r of rows) {
+      run('UPDATE counterparties SET opening_balance = 0 WHERE id = ? AND branch_id = ?', [r.id, branchId]);
+    }
+    addHistory(id, 'created', userId);
+    addHistory(id, 'confirmed', userId);
+  });
+
+  return { document: getOpeningBalanceDocument(id, branchId), transferred: rows.length };
 }

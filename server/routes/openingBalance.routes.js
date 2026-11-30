@@ -10,6 +10,8 @@ import {
   confirmOpeningBalanceDocument,
   cancelOpeningBalanceDocument,
   deleteOpeningBalanceDocument,
+  listLegacyCounterpartyBalances,
+  transferLegacyCounterpartyBalances,
 } from '../services/openingBalanceDocuments.js';
 import { getCounterpartyDebtAsOf } from '../services/reports.js';
 
@@ -107,6 +109,28 @@ export function registerOpeningBalanceRoutes(app) {
   app.delete('/api/opening-balance/documents/:id', requirePermission('opening_balance.edit'), attachBranch, (req, res) => {
     try {
       res.json(deleteOpeningBalanceDocument(req.params.id, req.branchId));
+    } catch (e) {
+      res.status(400).json({ error: e.message });
+    }
+  });
+
+  /** Старое поле «Сальдо» в карточках контрагентов (ненулевые) */
+  app.get('/api/opening-balance/legacy-counterparty', requirePermission('opening_balance.view'), attachBranch, (req, res) => {
+    res.json({ items: listLegacyCounterpartyBalances(req.branchId) });
+  });
+
+  /** Перенести старое сальдо карточек в проведённый документ НС (все или один counterparty_id) */
+  app.post('/api/opening-balance/legacy-counterparty/transfer', requirePermission('opening_balance.edit'), attachBranch, (req, res) => {
+    try {
+      const result = transferLegacyCounterpartyBalances(req.branchId, req.user?.id || null, {
+        counterparty_id: req.body?.counterparty_id || null,
+      });
+      logAudit(req, 'opening_balance.legacy_transfer', {
+        entity_type: 'document',
+        entity_id: result.document?.id,
+        meta: { transferred: result.transferred, number: result.document?.number },
+      });
+      res.json(result);
     } catch (e) {
       res.status(400).json({ error: e.message });
     }
